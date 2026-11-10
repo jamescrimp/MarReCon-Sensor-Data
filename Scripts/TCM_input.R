@@ -20,6 +20,7 @@ library(readr)      # Fast and consistent CSV reading
 library(dplyr)      # Data wrangling
 library(stringr)    # Filename parsing via regex
 library(lubridate)  # Date-time parsing
+library(ggplot2)    # Plotting
 
 
 # Define working directories
@@ -28,9 +29,6 @@ wd <- getwd()
 # James drive path
 dir <- file.path("~/Library/CloudStorage/GoogleDrive-jcrimp@alaska.edu/Shared drives/Mariculture ReCon/Data/Sensor Data Management")
 dir.data <- file.path(dir, "Raw data from sensors/TCM1")
-
-
-# Output directories
 dir.outputs <- file.path(dir, "Outputs")
 dir.csv     <- file.path(dir, "CSVs")
 
@@ -91,7 +89,7 @@ current_data <- bind_rows(current_list)
 
 # Identify folders containing temperature data
 
-# Recursively search for subfolders that end with "/Current" as opposed to temperature
+# Recursively search for subfolders that end with "/Temperature" as opposed to curremt
 # data from TCM-1s
 temp_dirs <- list.dirs(
   path        = dir.data,
@@ -102,9 +100,9 @@ temp_dirs <- list.dirs(
 
 
 
-# List all current CSV files
+# List all temperature CSV files
 
-# Find all CSV files contained within "Current" folders
+# Find all CSV files contained within "Temperature" folders
 temp_files <- list.files(
   path        = temp_dirs,
   pattern     = "\\.csv$",
@@ -164,6 +162,8 @@ colnames(tcm_data) <- c(
   "Temp_C"
 )
 
+#Attache date column
+tcm_data$date <- as.Date(tcm_data$Time_UTC)
 
 # Attach latitude and longitude
 
@@ -229,3 +229,152 @@ write.csv(
   row.names = FALSE
 )
 
+
+# QAQC --------------------------------------------------------------------
+
+
+# Parameters from original function defaults
+speed_col     <- "Speed_cm_s"
+file_name     <- "TCM_data.csv"
+trim_thresh   <- 60
+trim_window   <- 144
+sd_multiplier <- 3
+iqr_mult      <- 40
+
+
+
+# ---- 1. Generate raw diagnostic plots ----------------------
+
+raw_output_dir <- file.path(dir.outputs, "tcm_data_plots")
+dir.create(raw_output_dir, showWarnings = FALSE, recursive = TRUE)
+
+raw_vars   <- c("Speed_cm_s", "Heading_deg")
+raw_prefix <- "Raw_"
+
+for (v in raw_vars) {
+  pdf(file.path(raw_output_dir, paste0(raw_prefix, v, ".pdf")), 12, 6)
+  
+  for (s in unique(tcm_data$site)) {
+    p <- ggplot(
+      tcm_data %>% filter(site == s),
+      aes(date, .data[[v]], color = source_file)
+    ) +
+      geom_point(size = 0.6) +
+      labs(
+        title = paste(v, "—", s),
+        color = "Deployment"
+      ) +
+      theme_minimal()
+    
+    print(p)
+  }
+  
+  dev.off()
+}
+
+
+# ---- 3. Trim deployment edges ------------------------------
+
+ends_flagged <- tcm_data %>%
+  group_by(source_file) %>%
+  group_modify(~ {
+    df <- .x
+    
+    # Identify observations below threshold
+    good <- df[[speed_col]] < trim_thresh
+    r    <- rle(good)
+    
+    # Initialize flag
+    df$qc_flag <- "pre_trim"
+    
+    # Find long enough runs of valid data
+    long_runs <- which(r$values & r$lengths >= trim_window)
+    
+    # If no valid block is found, keep everything
+    if (length(long_runs) == 0) {
+      df$qc_flag <- "kept"
+      return(df)
+    }
+    
+    # Determine start/end indices of the valid block
+    run_starts <- cumsum(c(1, head(r$lengths, -1)))
+    start_idx  <- run_starts[long_runs[1]]
+    end_idx    <- run_starts[max(long_runs)] + r$lengths[max(long_runs)] - 1
+    
+    # Apply flags
+    df$qc_flag[start_idx:end_idx] <- "kept"
+    df$qc_flag[end_idx:nrow(df)]  <- "post_trim"
+    
+    df
+  }) %>%
+  ungroup()
+
+# Filter trimmed data (keep only "kept" rows)
+ends_trimmed <- ends_flagged %>% filter(qc_flag == "kept")
+
+
+# ---- 4. SD-based QC outlier flagging -----------------------
+
+sd_flagged <- ends_trimmed %>%
+  arrange(site, Time_UTC) %>%
+  group_by(site) %>%
+  mutate(
+    sd_speed   = sd(.data[[speed_col]], na.rm = TRUE),
+    diff_prev  = abs(.data[[speed_col]] - lag(.data[[speed_col]])),
+    qc_sd_flag = ifelse(
+      !is.na(diff_prev) & diff_prev > sd_multiplier * sd_speed,
+      "post_trim",
+      "kept"
+    )
+  ) %>%
+  ungroup() %>%
+  select(-sd_speed, -diff_prev)
+
+# Filter SD outliers (keep only "kept" rows)
+sd_trimmed <- sd_flagged %>% filter(qc_sd_flag == "kept")
+
+
+# ---- 5. Generate cleaned diagnostic plots -------------------
+
+clean_output_dir <- file.path(dir.outputs, "TCM_QC_Plots")
+dir.create(clean_output_dir, showWarnings = FALSE, recursive = TRUE)
+
+clean_vars   <- c("Speed_cm_s", "Heading_deg")
+clean_prefix <- "Clean_"
+
+for (v in clean_vars) {
+  pdf(file.path(clean_output_dir, paste0(clean_prefix, v, ".pdf")), 12, 6)
+  
+  for (s in unique(sd_flagged$site)) {
+    p <- ggplot(
+      sd_flagged %>% filter(site == s),
+      aes(Date, .data[[v]], color = source_file)
+    ) +
+      geom_point(size = 0.6) +
+      labs(
+        title = paste(v, "—", s),
+        color = "Deployment"
+      ) +
+      theme_minimal()
+    
+    print(p)
+  }
+  
+  dev.off()
+}
+
+
+# ---- 6. Clean data export ----------------------------------
+
+# Remove helper QC columns before export
+tcm_clean <- sd_trimmed[, c(-1, -7, -14, -15)]
+
+# Create CSV for 2023
+write.csv(
+  tcm_clean %>% filter(year(Date) == 2023),
+  file.path(dir.csv, "TCM_2023_QAQC.csv"),
+  row.names = FALSE
+)
+
+# Export complete cleaned dataset
+write_csv(tcm_clean, file.path(dir.csv, "TCM_clean.csv"))
