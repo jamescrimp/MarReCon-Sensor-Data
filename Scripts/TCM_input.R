@@ -82,7 +82,6 @@ for (file in current_files) {
   current_list[[file]] <- df
 }
 
-
 # Combine all files into one data frame
 
 current_data <- bind_rows(current_list)
@@ -136,6 +135,9 @@ for (file in temp_files) {
 }
 
 
+# I need to aggregate one dataframe by 15 minute increments that I accidentally had record every minute
+
+
 # Combine all files into one data frame
 
 temp_data <- bind_rows(temp_list)
@@ -148,7 +150,7 @@ tcm_data <- left_join(current_data, temp_data, by = c("site", "ISO 8601 Time"))
 
 # Remove/rename columns for consistency
 
-tcm_data <- tcm_data[,-c(9:14, 16)]
+tcm_data <- tcm_data[,-c(7, 10)]
 
 colnames(tcm_data) <- c(
   "Time_UTC",
@@ -157,7 +159,6 @@ colnames(tcm_data) <- c(
   "Velocity_N_cm_s",
   "Velocity_E_cm_s",
   "source_file",
-  "row_in_file",
   "site",
   "Temp_C"
 )
@@ -207,6 +208,21 @@ tcm_data <- tcm_data %>%
   mutate(Time_UTC = ymd_hms(Time_UTC, tz = "UTC"))
 
 
+#I need to convert one deployment into 10 minute increments, as I accidentally did it in 1 minute
+
+# Filter targeted 1-minute files down to 10-minute intervals
+
+target_files <- c(
+  "2307055_KBY_BCF1_06APR26_Current.csv",
+  "2307055_KBY_BCF1_06APR26_Temperature.csv"
+)
+
+tcm_data <- tcm_data %>%
+  filter(
+    !(source_file %in% target_files) | 
+      (minute(Time_UTC) %% 10 == 0 & second(Time_UTC) == 0)
+  )
+
 # Export combined dataset
 
 # Write a single CSV for QC and analysis pipelines
@@ -251,20 +267,38 @@ dir.create(raw_output_dir, showWarnings = FALSE, recursive = TRUE)
 raw_vars   <- c("Speed_cm_s", "Heading_deg")
 raw_prefix <- "Raw_"
 
+#Determine common date range across the entire dataset
+date_range <- range(tcm_data$date, na.rm = TRUE)
+
 for (v in raw_vars) {
-  pdf(file.path(raw_output_dir, paste0(raw_prefix, v, ".pdf")), 12, 6)
+  pdf(file.path(raw_output_dir, paste0(raw_prefix, v, ".pdf")), width = 12, height = 6)
   
   for (s in unique(tcm_data$site)) {
     p <- ggplot(
       tcm_data %>% filter(site == s),
-      aes(date, .data[[v]], color = source_file)
+      aes(x = date, y = .data[[v]], color = source_file)
     ) +
       geom_point(size = 0.6) +
+      # 2. Fix x-axis scale, date formatting, and alignment across all plots
+      scale_x_date(
+        limits = date_range,
+        date_breaks = "3 months",       # Major tick mark every 3 months
+        date_minor_breaks = "1 month",  # Minor tick mark every month
+        date_labels = "%b %Y",          # Format as "Jan 2024"
+        expand = c(0.02, 0.02)
+      ) +
+      # 3. Add explicit and readable axis labels
       labs(
         title = paste(v, "—", s),
+        x = "Date",
+        y = if (v == "Speed_cm_s") "Speed (cm/s)" else "Heading (Degrees)",
         color = "Deployment"
       ) +
-      theme_minimal()
+      theme_minimal() +
+      # 4. Angled date labels to prevent overlap
+      theme(
+        axis.text.x = element_text(angle = 45, hjust = 1)
+      )
     
     print(p)
   }
