@@ -32,7 +32,7 @@ library(oce)
 # Add data file -----------------------------------------------------------
 #Sierra path
 #Note: if csv doesnt read in, open it and 'save as' then rerun
-test <- read_csv("I:/Shared drives/Mariculture ReCon/Data/Sensor Data Management/Raw data from sensors/EXO_INSITU/SBO1/RAW_EXO_I_PWS_SBO1_SEPT26.csv", skip = 9, col_names = FALSE)
+test <- read_csv("I:/Shared drives/Mariculture ReCon/Data/Sensor Data Management/Raw data from sensors/EXO_INSITU/SSF1/RAW_EXO_I_KBY_SSF1_02AUG26.csv", skip = 9, col_names = FALSE)
 
 #Combine multiple files if needed here
 #Name the combined df "test" still and the rest of the code will still run 
@@ -114,56 +114,56 @@ salinity <- ggplot(test, aes(y = Sal_PSU, x = Date)) +
   geom_point() +
   labs(
     title = "Salnity",
-    x = "Salinity",
-    y = "Date") +
+   y = "Salinity",
+    x = "Date") +
   theme_minimal()
 
 conductivity <- ggplot(test, aes(y = Cond_uS.cm, x = Date)) +
   geom_point() +
   labs(
     title = "Conductivity",
-    x = "Cond",
-    y = "Date") +
+    y = "Cond",
+    x = "Date") +
   theme_minimal()
 
 temperature <- ggplot(test, aes(y = Temp_C, x = Date)) +
   geom_point() +
   labs(
     title = "Temperature",
-    x = "Temperature",
-    y = "Date") +
+    y = "Temperature",
+    x = "Date") +
   theme_minimal()
 
 ox_mgL <- ggplot(test, aes(y = ODO_mg.L, x = Date)) +
   geom_point() +
   labs(
     title = "Oxygen",
-    x = "Oxygen(mg/L)",
-    y = "Date") +
+    y = "Oxygen(mg/L)",
+    x = "Date") +
   theme_minimal()
 
 ox_per <- ggplot(test, aes(y = ODO_sat, x = Date)) +
   geom_point() +
   labs(
     title = "Oxygen",
-    x = "Oxygen(%)",
-    y = "Date") +
+    y = "Oxygen(%)",
+    x = "Date") +
   theme_minimal()
 
 turbidity <- ggplot(test, aes(y = Turbidity_FNU, x = Date)) +
   geom_point() +
   labs(
     title = "Turbidity",
-    x = "Turbidity(FNU)",
-    y = "Date") +
+    y = "Turbidity(FNU)",
+    x = "Date") +
   theme_minimal()
 
 chlorophyll_RFU <- ggplot(test, aes(y = Chlorophyll_RFU, x = Date)) +
   geom_point() +
   labs(
     title = "Chlorophyll RFU",
-    x = "Chlorophyll(RFU)",
-    y = "Date") +
+    y = "Chlorophyll(RFU)",
+    x = "Date") +
   theme_minimal()
 
 chlorophyll_ugL <- ggplot(test, aes(y = Chlorophyll_ug.L, x = Date)) +
@@ -187,7 +187,9 @@ turbidity
 #Look into things that seem weird- this will change each time 
 
 #chl troubleshooting
-test$Chlorophyll_ug.L[test$Chlorophyll_ug.L > 100] <- NA
+test$Chlorophyll_ug.L[test$Chlorophyll_ug.L > 15] <- NA
+test$Chlorophyll_RFU[test$Chlorophyll_RFU > 15] <- NA
+
 test$Turbidity_FNU[test$Turbidity_FNU < -0.3] <- NA
 
 #remove points outside of bio expectations
