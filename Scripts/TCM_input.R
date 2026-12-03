@@ -140,17 +140,32 @@ for (file in temp_files) {
 
 # Combine all files into one data frame
 
-temp_data <- bind_rows(temp_list)
+# tcm_data <- bind_rows(temp_list)
 
 
-# Merge current and temp data
+# # Merge current and temp data
+# 
+# tcm_data <- left_join(current_data, temp_data, by = c("site", "ISO 8601 Time"))
+# 
+# 
+# # Remove/rename columns for consistency
+# 
+# tcm_data <- tcm_data[,-c(7, 10)]
+# 
+# colnames(tcm_data) <- c(
+#   "Time_UTC",
+#   "Speed_cm_s",
+#   "Heading_deg",
+#   "Velocity_N_cm_s",
+#   "Velocity_E_cm_s",
+#   "source_file",
+#   "site",
+#   "Temp_C"
+# )
 
-tcm_data <- left_join(current_data, temp_data, by = c("site", "ISO 8601 Time"))
+tcm_data <- current_data
 
-
-# Remove/rename columns for consistency
-
-tcm_data <- tcm_data[,-c(7, 10)]
+tcm_data <- tcm_data[,-7]
 
 colnames(tcm_data) <- c(
   "Time_UTC",
@@ -159,8 +174,7 @@ colnames(tcm_data) <- c(
   "Velocity_N_cm_s",
   "Velocity_E_cm_s",
   "source_file",
-  "site",
-  "Temp_C"
+  "site"
 )
 
 #Attache date column
@@ -279,15 +293,13 @@ for (v in raw_vars) {
       aes(x = date, y = .data[[v]], color = source_file)
     ) +
       geom_point(size = 0.6) +
-      # 2. Fix x-axis scale, date formatting, and alignment across all plots
       scale_x_date(
         limits = date_range,
-        date_breaks = "3 months",       # Major tick mark every 3 months
-        date_minor_breaks = "1 month",  # Minor tick mark every month
-        date_labels = "%b %Y",          # Format as "Jan 2024"
+        date_breaks = "3 months",
+        date_minor_breaks = "1 month",
+        date_labels = "%b %Y",        
         expand = c(0.02, 0.02)
       ) +
-      # 3. Add explicit and readable axis labels
       labs(
         title = paste(v, "—", s),
         x = "Date",
@@ -295,7 +307,6 @@ for (v in raw_vars) {
         color = "Deployment"
       ) +
       theme_minimal() +
-      # 4. Angled date labels to prevent overlap
       theme(
         axis.text.x = element_text(angle = 45, hjust = 1)
       )
@@ -374,22 +385,34 @@ clean_output_dir <- file.path(dir.outputs, "TCM_QC_Plots")
 dir.create(clean_output_dir, showWarnings = FALSE, recursive = TRUE)
 
 clean_vars   <- c("Speed_cm_s", "Heading_deg")
-clean_prefix <- "Clean_"
+clean_prefix <- "SD_Trimmed_"
 
 for (v in clean_vars) {
   pdf(file.path(clean_output_dir, paste0(clean_prefix, v, ".pdf")), 12, 6)
   
-  for (s in unique(sd_flagged$site)) {
+  for (s in unique(sd_trimmed$site)) {
     p <- ggplot(
-      sd_flagged %>% filter(site == s),
-      aes(Date, .data[[v]], color = source_file)
+      sd_trimmed %>% filter(site == s),
+      aes(date, .data[[v]], color = source_file)
     ) +
       geom_point(size = 0.6) +
+      scale_x_date(
+        limits = date_range,
+        date_breaks = "3 months",
+        date_minor_breaks = "1 month",
+        date_labels = "%b %Y",        
+        expand = c(0.02, 0.02)
+      ) +
       labs(
         title = paste(v, "—", s),
+        x = "Date",
+        y = if (v == "Speed_cm_s") "Speed (cm/s)" else "Heading (Degrees)",
         color = "Deployment"
       ) +
-      theme_minimal()
+      theme_minimal() +
+      theme(
+        axis.text.x = element_text(angle = 45, hjust = 1)
+      )
     
     print(p)
   }
@@ -398,14 +421,104 @@ for (v in clean_vars) {
 }
 
 
-# ---- 6. Clean data export ----------------------------------
+# Manual data deletion ----------------------------------------------------
+
+#BCF1
+
+#One of the sensors remained on for a while after the deployment out of the water
+#before it was read inm so we have to manually delete that data
+
+tcm_clean <- sd_trimmed %>% 
+  filter(!(source_file == "2306038_KBY_BCF1_06NOV25_Current.csv" & date > as.Date("2026-04-08")))
+
+#SSF1
+
+#There were a couple of days in April 2026 when Larry was rearranging his barge and moved the TCM from one side the to the other
+
+tcm_clean <- tcm_clean %>% 
+  filter(!(site == "SSF1" & between(date, as.Date("2026-04-24"), as.Date("2026-04-30"))))
+
+#Graph one more time
+
+pdf(file.path(clean_output_dir, paste0("Clean_Heading.pdf")), 12, 6)
+
+  
+for (s in unique(tcm_clean$site)) {
+  p <- ggplot(
+    tcm_clean %>% filter(site == s),
+    aes(date, Heading_deg, color = source_file)
+  ) +
+    geom_point(size = 0.6) +
+    scale_x_date(
+      limits = date_range,
+      date_breaks = "3 months",
+      date_minor_breaks = "1 month",
+      date_labels = "%b %Y",        
+      expand = c(0.02, 0.02)
+    ) +
+    scale_y_continuous(
+      breaks = seq(0, 360, by = 20),
+      expand = expansion(mult = c(0, 0.02))
+    ) +
+    labs(
+      title = paste("Heading", "—", s),
+      x = "Date",
+      y = "Degrees",
+      color = "Deployment"
+    ) +
+    theme_minimal() +
+    theme(
+      axis.text.x = element_text(angle = 45, hjust = 1),
+      legend.position = "bottom"
+    )
+  
+  print(p)
+}
+
+dev.off()
+
+
+pdf(file.path(clean_output_dir, paste0("Clean_Speed_cm_s.pdf")), 12, 6)
+
+
+for (s in unique(tcm_clean$site)) {
+  p <- ggplot(
+    tcm_clean %>% filter(site == s),
+    aes(date, Speed_cm_s, color = source_file)
+  ) +
+    geom_point(size = 0.6) +
+    scale_x_date(
+      limits = date_range,
+      date_breaks = "3 months",
+      date_minor_breaks = "1 month",
+      date_labels = "%b %Y",        
+      expand = c(0.02, 0.02)
+    ) +
+    labs(
+      title = paste("Speed_cm_s", "—", s),
+      x = "Date",
+      y = "Speed (cm/s)",
+      color = "Deployment"
+    ) +
+    theme_minimal() +
+    theme(
+      axis.text.x = element_text(angle = 45, hjust = 1),
+      legend.position = "bottom" # Prevents legend width from resizing the plot panel across sites
+    )
+  
+  print(p)
+}
+
+dev.off()
+
+# ---- Clean data export ----------------------------------
 
 # Remove helper QC columns before export
-tcm_clean <- sd_trimmed[, c(-1, -7, -14, -15)]
+tcm_clean <- sd_trimmed[, c(-1, -12, -13)]
 
 # Create CSV for 2023
 write.csv(
-  tcm_clean %>% filter(year(Date) == 2023),
+  tcm_clean %>% filter(year(date) == 2023),
   file.path(dir.csv, "TCM_2023_QAQC.csv"),
   row.names = FALSE
 )
