@@ -14,19 +14,22 @@ library(lubridate)
 #Save working directory path as an object
 wd <- getwd()
 
-dir.data <- file.path(
-  "I:\\Shared drives\\Mariculture ReCon\\Data\\Sensor Data Management"
-)
 
-#file path 
-dir.dat <- file.path(dir.data, "QAQC sensor data")  
-dir.csv <- file.path(dir.data, "CSVs")  
-dir.outputs <- file.path(dir.data, "Outputs")
+# # Sierra File Path
+# dir <- file.path(
+#   "I:\\Shared drives\\Mariculture ReCon\\Data\\Sensor Data Management")
+# dir.data <- file.path(dir.data, "QAQC sensor data")  
+# dir.csv <- file.path(dir.data, "CSVs")  
+# dir.outputs <- file.path(dir.data, "Outputs")
 
-#Add in EXO
-exo_dataI <- read.csv(file.path(dir.dat, "df_interpolated_05NOV26_SG.csv"))
 
-df1 <- exo_dataI
+# James drive path
+dir <- file.path("~/Library/CloudStorage/GoogleDrive-jcrimp@alaska.edu/Shared drives/Mariculture ReCon/Data/Sensor Data Management")
+dir.data <- file.path(dir, "QAQC sensor data")  
+dir.csv <- file.path(dir, "CSVs")  
+dir.outputs <- file.path(dir, "Outputs")
+
+
 
 # Helper: parse mixed "date only" / "date + time" strings as UTC
 parse_utc <- function(x) {
@@ -36,14 +39,14 @@ parse_utc <- function(x) {
 }
 
 # ---- EXO ----
-exo <- read.csv(file.path(dir.dat, "df_interpolated_05NOV26_SG.csv"))
+exo <- read.csv(file.path(dir.data, "EXO_I__05NOV26_JC.csv"))
 exo$TIME_UTC <- parse_utc(exo$TIME_UTC)
 exo$DATE     <- as_date(exo$DATE)
 
 # ---- HOBO ----
-hobo <- read.csv(file.path(dir.dat, "HOBO_06NOV26_SG.csv"))
+hobo <- read.csv(file.path(dir.data, "HOBO_06NOV26_SG.csv"))
 colnames(hobo) <- toupper(colnames(hobo))
-hobo <- hobo %>% rename(TEMP_C = TEMP)
+hobo <- hobo %>% rename(TEMP = TEMP_C)
 hobo$TIME_UTC <- parse_utc(hobo$TIME_UTC)
 hobo$DATE     <- as_date(hobo$DATE)
 
@@ -52,7 +55,7 @@ sum(is.na(exo$TIME_UTC))
 sum(is.na(hobo$TIME_UTC))
 
 # If any remain, inspect the raw strings:
-raw_hobo <- read.csv(file.path(dir.dat, "HOBO_06NOV26_SG.csv"),
+raw_hobo <- read.csv(file.path(dir.data, "HOBO_06NOV26_SG.csv"),
                      colClasses = "character")
 names(raw_hobo) <- toupper(names(raw_hobo))
 head(raw_hobo$TIME_UTC[is.na(hobo$TIME_UTC)], 20)
@@ -234,7 +237,7 @@ df_try <- df1 %>%
 df1 <- df_try
 
 #Add in HOBO
-hobo_dataI <- read.csv(file.path(dir.dat, "HOBO_06NOV26_SG.csv"))
+hobo_dataI <- read.csv(file.path(dir.data, "HOBO_06NOV26_SG.csv"))
 
 colnames(hobo_dataI) <- toupper(colnames(hobo_dataI))
 
