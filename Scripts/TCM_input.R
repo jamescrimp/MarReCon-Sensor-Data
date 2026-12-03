@@ -1,15 +1,13 @@
 
-#  TCM CURRENT DATA INGESTION PIPELINE
+#  TCM-1 Current meter input and QAQC
 #
 #  Purpose:
-#   - Locate and import all TCM current CSVs
-#   - Restrict to folders containing "Current" data
+#   - Locate and import all TCM CSVs
 #   - Attach deployment metadata from filenames
 #   - Add spatial (lat/lon) and regional context
 #   - Export a single combined CSV for QC and analysis
 #
 #  Notes:
-#   - Assumes one deployment per CSV file
 #   - Site codes are inferred from filenames
 #   - Coordinates match EXO / PAR sensor locations
 
@@ -88,7 +86,7 @@ current_data <- bind_rows(current_list)
 
 # Identify folders containing temperature data
 
-# Recursively search for subfolders that end with "/Temperature" as opposed to curremt
+# Recursively search for subfolders that end with "/Temperature" as opposed to current
 # data from TCM-1s
 temp_dirs <- list.dirs(
   path        = dir.data,
@@ -134,39 +132,20 @@ for (file in temp_files) {
   temp_list[[file]] <- df
 }
 
-
-# I need to aggregate one dataframe by 15 minute increments that I accidentally had record every minute
-
-
 # Combine all files into one data frame
 
-# tcm_data <- bind_rows(temp_list)
+temp_data <- bind_rows(temp_list)
 
 
 # # Merge current and temp data
 # 
-# tcm_data <- left_join(current_data, temp_data, by = c("site", "ISO 8601 Time"))
+tcm_data <- left_join(current_data, temp_data, by = c("site", "ISO 8601 Time"))
 # 
 # 
 # # Remove/rename columns for consistency
 # 
-# tcm_data <- tcm_data[,-c(7, 10)]
+tcm_data <- tcm_data[,-c(7, 10)]
 # 
-# colnames(tcm_data) <- c(
-#   "Time_UTC",
-#   "Speed_cm_s",
-#   "Heading_deg",
-#   "Velocity_N_cm_s",
-#   "Velocity_E_cm_s",
-#   "source_file",
-#   "site",
-#   "Temp_C"
-# )
-
-tcm_data <- current_data
-
-tcm_data <- tcm_data[,-7]
-
 colnames(tcm_data) <- c(
   "Time_UTC",
   "Speed_cm_s",
@@ -174,7 +153,8 @@ colnames(tcm_data) <- c(
   "Velocity_N_cm_s",
   "Velocity_E_cm_s",
   "source_file",
-  "site"
+  "site",
+  "Temp_C"
 )
 
 #Attache date column
@@ -425,11 +405,19 @@ for (v in clean_vars) {
 
 #BCF1
 
-#One of the sensors remained on for a while after the deployment out of the water
-#before it was read inm so we have to manually delete that data
+#One sensor was given to Sean in deployment mode but it was several months before
+#he got it deployed on his farm
 
-tcm_clean <- sd_trimmed %>% 
+tcm_clean <- sd_trimmed |> 
+  filter(!(source_file == "2306038_KBY_BCF1_06NOV25_Current.csv" & date < as.Date("2026-02-13")))
+
+#This same sensor remained on for a while after the deployment out of the water
+#before it was read inmso we have to manually delete that data
+
+tcm_clean <- tcm_clean %>% 
   filter(!(source_file == "2306038_KBY_BCF1_06NOV25_Current.csv" & date > as.Date("2026-04-08")))
+
+
 
 #SSF1
 
@@ -511,6 +499,114 @@ for (s in unique(tcm_clean$site)) {
 
 dev.off()
 
+#Data looks good
+
+
+# Current Rose plots ------------------------------------------------------
+
+# Bin directions into 15-degree sectors and speed into bins
+rose_data <- tcm_clean %>%
+  mutate(
+    dir_bin = cut(
+      (Heading_deg + 7.5) %% 360,
+      breaks = seq(0, 360, by = 15),
+      labels = seq(0, 345, by = 15),
+      include.lowest = TRUE
+    ),
+    speed_bin = cut(
+      Speed_cm_s,
+      breaks = c(0, 5, 10, 20, 40, Inf),
+      labels = c("0-5", "5-10", "10-20", "20-40", ">40")
+    )
+  ) %>%
+  filter(!is.na(dir_bin), !is.na(speed_bin))
+
+rose <- ggplot(rose_data, aes(x = dir_bin, fill = speed_bin)) +
+  geom_bar(width = 0.95, color = "white", linewidth = 0.2) +
+  coord_polar(start = -pi / 24) + # Centers North (0°) at the top
+  facet_wrap(~ site, scales = "free_y") +
+  scale_fill_viridis_d(option = "plasma", direction = -1, name = "Speed (cm/s)") +
+  labs(
+    title = "Current Roses by Site",
+    x = NULL,
+    y = "Observation Count"
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank()
+  )
+
+rose
+
+#Make the same plots but only during the primary growing season (Apr to Oct)
+
+# 1. Bin directions and speeds, then calculate percentages per site
+
+rose_pct <- tcm_apr_oct %>%
+  mutate(
+    dir_bin = cut(
+      (Heading_deg + 15) %% 360,
+      breaks = seq(0, 360, by = 30),
+      labels = seq(0, 345, by = 30),
+      include.lowest = TRUE
+    ),
+    speed_bin = cut(
+      Speed_cm_s,
+      breaks = c(0, 5, 10, 20, 40, Inf),
+      labels = c("0-5", "5-10", "10-20", "20-40", ">40"),
+      include.lowest = TRUE
+    )
+  ) %>%
+  filter(!is.na(dir_bin), !is.na(speed_bin)) %>%
+  count(site, dir_bin, speed_bin) %>%
+  group_by(site) %>%
+  mutate(pct = (n / sum(n)) * 100) %>%
+  ungroup()
+
+# 2. Define ring intervals dynamically based on the tallest wedge across all sites
+max_pct <- rose_pct %>%
+  group_by(site, dir_bin) %>%
+  summarise(total_pct = sum(pct), .groups = "drop") %>%
+  pull(total_pct) %>%
+  max()
+
+ring_step   <- if (max_pct > 25) 10 else 5
+ring_breaks <- seq(ring_step, ceiling(max_pct / ring_step) * ring_step, by = ring_step)
+
+ring_labels <- data.frame(
+  x     = factor("45", levels = levels(rose_pct$dir_bin)), # Places labels along NE spoke
+  y     = ring_breaks,
+  label = paste0(ring_breaks, "%")
+)
+
+# 3. Plot with concentric ring labels
+ggplot(rose_pct, aes(x = dir_bin, y = pct, fill = speed_bin)) +
+  geom_col(width = 0.95, color = "white", linewidth = 0.2) +
+  geom_text(
+    data = ring_labels,
+    aes(x = x, y = y, label = label),
+    inherit.aes = FALSE,
+    size = 2.8,
+    color = "grey30",
+    fontface = "bold"
+  ) +
+  coord_polar(start = -pi / 24) +
+  scale_y_continuous(breaks = ring_breaks) +
+  facet_wrap(~ site) +
+  scale_fill_viridis_d(option = "plasma", direction = -1, name = "Speed (cm/s)") +
+  labs(
+    title = "Current Roses by Site — % of Observations (April – October)",
+    x = NULL,
+    y = NULL
+  ) +
+  theme_minimal() +
+  theme(
+    axis.text.y = element_blank(),
+    axis.ticks.y = element_blank(),
+    panel.grid.major.y = element_line(color = "grey80", linetype = "dashed")
+  )
+
 # ---- Clean data export ----------------------------------
 
 # Remove helper QC columns before export
@@ -525,3 +621,4 @@ write.csv(
 
 # Export complete cleaned dataset
 write_csv(tcm_clean, file.path(dir.csv, "TCM_clean.csv"))
+
