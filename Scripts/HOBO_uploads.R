@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+# <<<<<<< HEAD
 #Upload and QAQC HOBO data files
 #Updated: Nov 5 2026
 #Sierra Greene 
@@ -10,9 +10,13 @@ library(stringr)
 library(lubridate)
 library(ggplot2)
 
-#My google drive link
+#Sierra Drive link
 dir.data <- "I:/Shared drives/Mariculture ReCon/Data/Sensor Data Management/Raw data from sensors/HOBO"
 stopifnot(dir.exists(dir.data))
+
+#James Drive Link
+# dir.data <- file.path("~/Library/CloudStorage/GoogleDrive-jcrimp@alaska.edu/Shared drives/Mariculture ReCon/Data/Sensor Data Management/Raw data from sensors/HOBO")
+
 
 # ---- File lists --------------------------------------------------------
 all_csvs <- list.files(dir.data, pattern = "\\.csv$", recursive = TRUE,
@@ -176,6 +180,7 @@ hobo_data <- timezone
 hobo_data <- hobo_data %>% 
   select(-1, -2, -6, -12)
 
+
 ######################################################
 
 # Start QAQC --------------------------------------------------------------
@@ -195,7 +200,7 @@ hobo_data$SpCond_uS.cm[hobo_data$SpCond_uS.cm > 55000] <- NA
 #hobo_data is the working df of initial QAQC data
 
 #Export this df
-write.csv(hobo_data, file.path("I:\\Shared drives\\Mariculture ReCon\\Data\\Sensor Data Management\\CSVs\\HOBO_data_06NOV26_SG.csv"), row.names = FALSE)
+write.csv(hobo_data, file.path(dir.data, "HOBO_data_06NOV26_SG.csv"), row.names = FALSE)
 
 #View by year and site 
 

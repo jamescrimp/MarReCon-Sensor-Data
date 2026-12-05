@@ -610,7 +610,7 @@ ggplot(rose_pct, aes(x = dir_bin, y = pct, fill = speed_bin)) +
 # ---- Clean data export ----------------------------------
 
 # Remove helper QC columns before export
-tcm_clean <- sd_trimmed[, c(-1, -12, -13)]
+tcm_clean <- sd_trimmed[, c(-1, -10, -11, -13, -14)]
 
 # Create CSV for 2023
 write.csv(
@@ -620,5 +620,5 @@ write.csv(
 )
 
 # Export complete cleaned dataset
-write_csv(tcm_clean, file.path(dir.csv, "TCM_clean.csv"))
+write_csv(tcm_clean, file.path(dir.csv, "tcm_clean.csv"))
 
