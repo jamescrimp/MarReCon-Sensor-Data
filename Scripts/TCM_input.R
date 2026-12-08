@@ -242,19 +242,7 @@ write.csv(
 
 # QAQC --------------------------------------------------------------------
 
-
-# Parameters from original function defaults
-speed_col     <- "Speed_cm_s"
-file_name     <- "TCM_data.csv"
-trim_thresh   <- 60
-trim_window   <- 144
-sd_multiplier <- 3
-iqr_mult      <- 40
-
-
-
-# ---- 1. Generate raw diagnostic plots ----------------------
-
+#Set Parameters
 raw_output_dir <- file.path(dir.outputs, "tcm_data_plots")
 dir.create(raw_output_dir, showWarnings = FALSE, recursive = TRUE)
 
@@ -264,41 +252,104 @@ raw_prefix <- "Raw_"
 #Determine common date range across the entire dataset
 date_range <- range(tcm_data$date, na.rm = TRUE)
 
-for (v in raw_vars) {
-  pdf(file.path(raw_output_dir, paste0(raw_prefix, v, ".pdf")), width = 12, height = 6)
+# Create a raw diagnostic plotting function
+
+plot_tcm_qc <- function(data,
+                        vars = c("Speed_cm_s", "Heading_deg"),
+                        prefix = "",
+                        out_dir = NULL,
+                        save_pdf = FALSE,
+                        date_limits = date_range) {
   
-  for (s in unique(tcm_data$site)) {
-    p <- ggplot(
-      tcm_data %>% filter(site == s),
-      aes(x = date, y = .data[[v]], color = source_file)
-    ) +
-      geom_point(size = 0.6) +
-      scale_x_date(
-        limits = date_range,
-        date_breaks = "3 months",
-        date_minor_breaks = "1 month",
-        date_labels = "%b %Y",        
-        expand = c(0.02, 0.02)
-      ) +
-      labs(
-        title = paste(v, "—", s),
-        x = "Date",
-        y = if (v == "Speed_cm_s") "Speed (cm/s)" else "Heading (Degrees)",
-        color = "Deployment"
-      ) +
-      theme_minimal() +
-      theme(
-        axis.text.x = element_text(angle = 45, hjust = 1)
-      )
-    
-    print(p)
+  if (save_pdf && !is.null(out_dir)) {
+    dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
   }
   
-  dev.off()
+  for (v in vars) {
+    if (save_pdf) {
+      pdf(file.path(out_dir, paste0(prefix, v, ".pdf")), width = 12, height = 6)
+    }
+    
+    for (s in sort(unique(data$site))) {
+      p <- ggplot(
+        data %>% filter(site == s),
+        aes(x = date, y = .data[[v]], color = source_file)
+      ) +
+        geom_point(size = 0.6) +
+        scale_x_date(
+          limits            = date_limits,
+          date_breaks       = "3 months",
+          date_minor_breaks = "1 month",
+          date_labels       = "%b %Y",
+          expand            = c(0.02, 0.02)
+        ) +
+        labs(
+          title = paste(v, "—", s),
+          x     = "Date",
+          y     = if (v == "Speed_cm_s") "Speed (cm/s)" else "Heading (Degrees)",
+          color = "Deployment"
+        ) +
+        theme_minimal() +
+        theme(
+          axis.text.x     = element_text(angle = 45, hjust = 1),
+          legend.position = "bottom"
+        )
+      
+      # Apply variable-specific y-axis formatting
+      if (v == "Heading_deg") {
+        p <- p + scale_y_continuous(
+          breaks = seq(0, 360, by = 20),
+          expand = expansion(mult = c(0, 0.02))
+        )
+      # } else if (v == "Speed_cm_s") {
+      #   p <- p + coord_cartesian(ylim = c(0, 120))
+      }
+      
+      print(p)
+    }
+    
+    if (save_pdf) {
+      dev.off()
+    }
+  }
 }
 
 
+
+# Start on QC -------------------------------------------------------------
+
+#Make a raw diagnostic plot
+
+date_range <- range(tcm_data$date, na.rm = TRUE)
+plot_tcm_qc(tcm_data)
+dev.off()
+
+#We can see that heading data is all over the place and changes quite a bit from deployment to deployment
+#Probably because of all the low current observations that have low accrual
+
+
+# The first thing we want to do is discount directional data when current speed is 
+# below 5 cm/s, as the meter's directional accuracy is unverified below this point
+# To do this, we make headings when speead is < 5 into NAs
+
+tcm_data <- tcm_data |>
+  mutate(
+    Heading_deg = if_else(Speed_cm_s < 5, NA_real_, Heading_deg)
+  )
+
+#We take another look and it is a lot better
+
+date_range <- range(tcm_data$date, na.rm = TRUE)
+plot_tcm_qc(tcm_data)
+dev.off()
+
+#We see spikes in speed data during deployment edges that need to be trimmed
+
 # ---- 3. Trim deployment edges ------------------------------
+
+# Set parameters
+trim_thresh   <- 60
+trim_window   <- 144
 
 ends_flagged <- tcm_data %>%
   group_by(source_file) %>%
@@ -306,7 +357,7 @@ ends_flagged <- tcm_data %>%
     df <- .x
     
     # Identify observations below threshold
-    good <- df[[speed_col]] < trim_thresh
+    good <- df[["Speed_cm_s"]] < trim_thresh
     r    <- rle(good)
     
     # Initialize flag
@@ -337,78 +388,23 @@ ends_flagged <- tcm_data %>%
 # Filter trimmed data (keep only "kept" rows)
 ends_trimmed <- ends_flagged %>% filter(qc_flag == "kept")
 
+#Now lets take another look
+date_range <- range(tcm_data$date, na.rm = TRUE)
+plot_tcm_qc(ends_trimmed)
+dev.off()
 
-# ---- 4. SD-based QC outlier flagging -----------------------
-
-sd_flagged <- ends_trimmed %>%
-  arrange(site, Time_UTC) %>%
-  group_by(site) %>%
-  mutate(
-    sd_speed   = sd(.data[[speed_col]], na.rm = TRUE),
-    diff_prev  = abs(.data[[speed_col]] - lag(.data[[speed_col]])),
-    qc_sd_flag = ifelse(
-      !is.na(diff_prev) & diff_prev > sd_multiplier * sd_speed,
-      "post_trim",
-      "kept"
-    )
-  ) %>%
-  ungroup() %>%
-  select(-sd_speed, -diff_prev)
-
-# Filter SD outliers (keep only "kept" rows)
-sd_trimmed <- sd_flagged %>% filter(qc_sd_flag == "kept")
-
-
-# ---- 5. Generate cleaned diagnostic plots -------------------
-
-clean_output_dir <- file.path(dir.outputs, "TCM_QC_Plots")
-dir.create(clean_output_dir, showWarnings = FALSE, recursive = TRUE)
-
-clean_vars   <- c("Speed_cm_s", "Heading_deg")
-clean_prefix <- "SD_Trimmed_"
-
-for (v in clean_vars) {
-  pdf(file.path(clean_output_dir, paste0(clean_prefix, v, ".pdf")), 12, 6)
-  
-  for (s in unique(sd_trimmed$site)) {
-    p <- ggplot(
-      sd_trimmed %>% filter(site == s),
-      aes(date, .data[[v]], color = source_file)
-    ) +
-      geom_point(size = 0.6) +
-      scale_x_date(
-        limits = date_range,
-        date_breaks = "3 months",
-        date_minor_breaks = "1 month",
-        date_labels = "%b %Y",        
-        expand = c(0.02, 0.02)
-      ) +
-      labs(
-        title = paste(v, "—", s),
-        x = "Date",
-        y = if (v == "Speed_cm_s") "Speed (cm/s)" else "Heading (Degrees)",
-        color = "Deployment"
-      ) +
-      theme_minimal() +
-      theme(
-        axis.text.x = element_text(angle = 45, hjust = 1)
-      )
-    
-    print(p)
-  }
-  
-  dev.off()
-}
-
+#The deployment ends seem to be effectively trimmed off. We still see some outliers
+#and potentially messed up readings, however
 
 # Manual data deletion ----------------------------------------------------
 
-#BCF1
+#Lets do some manual data deletion for times when I know a deployment is funky
 
+#BCF1
 #One sensor was given to Sean in deployment mode but it was several months before
 #he got it deployed on his farm
 
-tcm_clean <- sd_trimmed |> 
+tcm_clean <- ends_trimmed |> 
   filter(!(source_file == "2306038_KBY_BCF1_06NOV25_Current.csv" & date < as.Date("2026-02-13")))
 
 #This same sensor remained on for a while after the deployment out of the water
@@ -426,186 +422,45 @@ tcm_clean <- tcm_clean %>%
 tcm_clean <- tcm_clean %>% 
   filter(!(site == "SSF1" & between(date, as.Date("2026-04-24"), as.Date("2026-04-30"))))
 
-#Graph one more time
-
-pdf(file.path(clean_output_dir, paste0("Clean_Heading.pdf")), 12, 6)
-
-  
-for (s in unique(tcm_clean$site)) {
-  p <- ggplot(
-    tcm_clean %>% filter(site == s),
-    aes(date, Heading_deg, color = source_file)
-  ) +
-    geom_point(size = 0.6) +
-    scale_x_date(
-      limits = date_range,
-      date_breaks = "3 months",
-      date_minor_breaks = "1 month",
-      date_labels = "%b %Y",        
-      expand = c(0.02, 0.02)
-    ) +
-    scale_y_continuous(
-      breaks = seq(0, 360, by = 20),
-      expand = expansion(mult = c(0, 0.02))
-    ) +
-    labs(
-      title = paste("Heading", "—", s),
-      x = "Date",
-      y = "Degrees",
-      color = "Deployment"
-    ) +
-    theme_minimal() +
-    theme(
-      axis.text.x = element_text(angle = 45, hjust = 1),
-      legend.position = "bottom"
-    )
-  
-  print(p)
-}
-
+#Now lets take another look
+date_range <- range(tcm_data$date, na.rm = TRUE)
+plot_tcm_qc(tcm_clean)
 dev.off()
 
+#We're looking pretty good. There are still some outliers from who knows what
+#that we will try to get rid of through SD flagging
 
-pdf(file.path(clean_output_dir, paste0("Clean_Speed_cm_s.pdf")), 12, 6)
+# ---- 4. SD-based QC outlier flagging -----------------------
 
+#Set parameters
+sd_multiplier <- 3
 
-for (s in unique(tcm_clean$site)) {
-  p <- ggplot(
-    tcm_clean %>% filter(site == s),
-    aes(date, Speed_cm_s, color = source_file)
-  ) +
-    geom_point(size = 0.6) +
-    scale_x_date(
-      limits = date_range,
-      date_breaks = "3 months",
-      date_minor_breaks = "1 month",
-      date_labels = "%b %Y",        
-      expand = c(0.02, 0.02)
-    ) +
-    labs(
-      title = paste("Speed_cm_s", "—", s),
-      x = "Date",
-      y = "Speed (cm/s)",
-      color = "Deployment"
-    ) +
-    theme_minimal() +
-    theme(
-      axis.text.x = element_text(angle = 45, hjust = 1),
-      legend.position = "bottom" # Prevents legend width from resizing the plot panel across sites
+sd_flagged <- tcm_clean %>%
+  arrange(site, Time_UTC) %>%
+  group_by(site) %>%
+  mutate(
+    sd_speed   = sd(.data[["Speed_cm_s"]], na.rm = TRUE),
+    diff_prev  = abs(.data[["Speed_cm_s"]] - lag(.data[["Speed_cm_s"]])),
+    qc_sd_flag = ifelse(
+      !is.na(diff_prev) & diff_prev > sd_multiplier * sd_speed,
+      "post_trim",
+      "kept"
     )
-  
-  print(p)
-}
+  ) %>%
+  ungroup() %>%
+  select(-sd_speed, -diff_prev)
 
+# Filter SD outliers (keep only "kept" rows)
+sd_trimmed <- sd_flagged %>% filter(qc_sd_flag == "kept")
+
+#Another look
+date_range <- range(tcm_data$date, na.rm = TRUE)
+plot_tcm_qc(sd_trimmed)
 dev.off()
+
 
 #Data looks good
 
-
-# Current Rose plots ------------------------------------------------------
-
-# Bin directions into 15-degree sectors and speed into bins
-rose_data <- tcm_clean %>%
-  mutate(
-    dir_bin = cut(
-      (Heading_deg + 7.5) %% 360,
-      breaks = seq(0, 360, by = 15),
-      labels = seq(0, 345, by = 15),
-      include.lowest = TRUE
-    ),
-    speed_bin = cut(
-      Speed_cm_s,
-      breaks = c(0, 5, 10, 20, 40, Inf),
-      labels = c("0-5", "5-10", "10-20", "20-40", ">40")
-    )
-  ) %>%
-  filter(!is.na(dir_bin), !is.na(speed_bin))
-
-rose <- ggplot(rose_data, aes(x = dir_bin, fill = speed_bin)) +
-  geom_bar(width = 0.95, color = "white", linewidth = 0.2) +
-  coord_polar(start = -pi / 24) + # Centers North (0°) at the top
-  facet_wrap(~ site, scales = "free_y") +
-  scale_fill_viridis_d(option = "plasma", direction = -1, name = "Speed (cm/s)") +
-  labs(
-    title = "Current Roses by Site",
-    x = NULL,
-    y = "Observation Count"
-  ) +
-  theme_minimal() +
-  theme(
-    axis.text.y = element_blank(),
-    axis.ticks.y = element_blank()
-  )
-
-rose
-
-#Make the same plots but only during the primary growing season (Apr to Oct)
-
-# 1. Bin directions and speeds, then calculate percentages per site
-
-rose_pct <- tcm_apr_oct %>%
-  mutate(
-    dir_bin = cut(
-      (Heading_deg + 15) %% 360,
-      breaks = seq(0, 360, by = 30),
-      labels = seq(0, 345, by = 30),
-      include.lowest = TRUE
-    ),
-    speed_bin = cut(
-      Speed_cm_s,
-      breaks = c(0, 5, 10, 20, 40, Inf),
-      labels = c("0-5", "5-10", "10-20", "20-40", ">40"),
-      include.lowest = TRUE
-    )
-  ) %>%
-  filter(!is.na(dir_bin), !is.na(speed_bin)) %>%
-  count(site, dir_bin, speed_bin) %>%
-  group_by(site) %>%
-  mutate(pct = (n / sum(n)) * 100) %>%
-  ungroup()
-
-# 2. Define ring intervals dynamically based on the tallest wedge across all sites
-max_pct <- rose_pct %>%
-  group_by(site, dir_bin) %>%
-  summarise(total_pct = sum(pct), .groups = "drop") %>%
-  pull(total_pct) %>%
-  max()
-
-ring_step   <- if (max_pct > 25) 10 else 5
-ring_breaks <- seq(ring_step, ceiling(max_pct / ring_step) * ring_step, by = ring_step)
-
-ring_labels <- data.frame(
-  x     = factor("45", levels = levels(rose_pct$dir_bin)), # Places labels along NE spoke
-  y     = ring_breaks,
-  label = paste0(ring_breaks, "%")
-)
-
-# 3. Plot with concentric ring labels
-ggplot(rose_pct, aes(x = dir_bin, y = pct, fill = speed_bin)) +
-  geom_col(width = 0.95, color = "white", linewidth = 0.2) +
-  geom_text(
-    data = ring_labels,
-    aes(x = x, y = y, label = label),
-    inherit.aes = FALSE,
-    size = 2.8,
-    color = "grey30",
-    fontface = "bold"
-  ) +
-  coord_polar(start = -pi / 24) +
-  scale_y_continuous(breaks = ring_breaks) +
-  facet_wrap(~ site) +
-  scale_fill_viridis_d(option = "plasma", direction = -1, name = "Speed (cm/s)") +
-  labs(
-    title = "Current Roses by Site — % of Observations (April – October)",
-    x = NULL,
-    y = NULL
-  ) +
-  theme_minimal() +
-  theme(
-    axis.text.y = element_blank(),
-    axis.ticks.y = element_blank(),
-    panel.grid.major.y = element_line(color = "grey80", linetype = "dashed")
-  )
 
 # ---- Clean data export ----------------------------------
 
@@ -621,4 +476,8 @@ write.csv(
 
 # Export complete cleaned dataset
 write_csv(tcm_clean, file.path(dir.csv, "tcm_clean.csv"))
+
+
+
+
 

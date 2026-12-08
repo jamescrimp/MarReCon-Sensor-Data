@@ -168,7 +168,7 @@ exo_date_region <- exo_dat |> group_by(date, region) %>%
     .groups = "drop"
   )
 
-rbr_surface <- rbr_dat |> filter(depth_m <= 0 & depth_m > -0.5) %>%
+rbr_surface <- rbr_dat |> filter(depth_m <= -0.25 & depth_m > -.5) %>%
   group_by(date, site, region) %>%
   summarise(
     MeanDepth = mean(depth_m, na.rm = TRUE),
@@ -213,58 +213,58 @@ hobo_day <- hobo_dat |> group_by(date, site, region) %>%
 
 # Summarize salinity by week -------------------------------------------------------
 
-exo_sal_week <- exo_dat |> 
-  mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
-  group_by(week, site, region) %>%
-  summarise(
-    MeanSal = mean(sal_psu, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-hobo_sal_week <- hobo_dat |> 
-  mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
-  group_by(week, site, region) %>%
-  summarise(
-    MeanSal = mean(sal_psu, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-
-# Summarize temperature by week -------------------------------------------
-
-exo_temp_week <- exo_dat |> 
-  mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
-  group_by(week, site, region) %>%
-  summarise(
-    MeanTemp = mean(temp_c, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-hobo_temp_week <- hobo_dat |> 
-  mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
-  group_by(week, site, region) %>%
-  summarise(
-    MeanTemp = mean(temp_c, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-par_temp_week <- par_dat |> 
-  mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
-  group_by(week, site, region) %>%
-  summarise(
-    MeanPAR  = mean(par, na.rm = TRUE),
-    MeanTemp = mean(temp_c, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-tcm_temp_week <- tcm_dat |> 
-  mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
-  group_by(week, site, region) %>%
-  summarise(
-    MeanPAR  = mean(par, na.rm = TRUE),
-    MeanTemp = mean(temp_c, na.rm = TRUE),
-    .groups = "drop"
-  )
+# exo_sal_week <- exo_dat |> 
+#   mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
+#   group_by(week, site, region) %>%
+#   summarise(
+#     MeanSal = mean(sal_psu, na.rm = TRUE),
+#     .groups = "drop"
+#   )
+# 
+# hobo_sal_week <- hobo_dat |> 
+#   mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
+#   group_by(week, site, region) %>%
+#   summarise(
+#     MeanSal = mean(sal_psu, na.rm = TRUE),
+#     .groups = "drop"
+#   )
+# 
+# 
+# # Summarize temperature by week -------------------------------------------
+# 
+# exo_temp_week <- exo_dat |> 
+#   mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
+#   group_by(week, site, region) %>%
+#   summarise(
+#     MeanTemp = mean(temp_c, na.rm = TRUE),
+#     .groups = "drop"
+#   )
+# 
+# hobo_temp_week <- hobo_dat |> 
+#   mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
+#   group_by(week, site, region) %>%
+#   summarise(
+#     MeanTemp = mean(temp_c, na.rm = TRUE),
+#     .groups = "drop"
+#   )
+# 
+# par_temp_week <- par_dat |> 
+#   mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
+#   group_by(week, site, region) %>%
+#   summarise(
+#     MeanPAR  = mean(par, na.rm = TRUE),
+#     MeanTemp = mean(temp_c, na.rm = TRUE),
+#     .groups = "drop"
+#   )
+# 
+# tcm_temp_week <- tcm_dat |> 
+#   mutate(week = floor_date(date, unit = "week", week_start = 1)) %>%
+#   group_by(week, site, region) %>%
+#   summarise(
+#     MeanPAR  = mean(par, na.rm = TRUE),
+#     MeanTemp = mean(temp_c, na.rm = TRUE),
+#     .groups = "drop"
+#   )
 
 
 # ---- Plotting helper functions --------------------------------------
@@ -287,10 +287,13 @@ x_scale_monthly_datetime <- function() {
 }
 
 base_theme <- function() {
-  theme_cowplot() +
+  theme_bw() +
     theme(
       axis.text.x  = element_text(angle = 45, hjust = 1),
-      axis.title.x = element_blank()
+      axis.title.x = element_blank(),
+      legend.title = element_blank(),
+      legend.position  = "bottom",
+      legend.direction = "horizontal"
     )
 }
 
@@ -463,11 +466,11 @@ for (site_id in sites) {
       aes(x = date, y = MeanTemp, group = line_id, color = "HOBO (0.75 m)"),
       linewidth = 0.8
     ) +
-    geom_line(
-      data = par_plot,
-      aes(x = date, y = MeanTemp, group = line_id, color = "miniPAR (3 m)"),
-      linewidth = 0.8
-    ) +
+    # geom_line(
+    #   data = par_plot,
+    #   aes(x = date, y = MeanTemp, group = line_id, color = "miniPAR (3 m)"),
+    #   linewidth = 0.8
+    # ) +
     scale_color_manual(values = c(
       "EXO (3 m)"     = "#377EB8",
       "RBR (3 m)"     = "#377EB8",
@@ -477,165 +480,165 @@ for (site_id in sites) {
     )) +
     scale_y_continuous(limits = c(0, 20), expand = c(0, 0)) +
     scale_x_date(date_labels = "%b %Y", date_breaks = "1 month", expand = c(0.01, 0)) +
-    coord_cartesian(xlim = c(DATE_MIN, date_max_site)) +
+    # coord_cartesian(xlim = c(DATE_MIN, date_max_site)) +
+    facet_wrap(~ year(date), scales = "free_x", ncol = 1) +
     labs(
       title = paste("Daily Temperature Time Series –", site_id),
       y     = "Temperature (°C)"
     ) +
-    base_theme() +
-    theme(legend.title = element_blank())
+    base_theme()
   
   save_plot(
     p        = p,
     filename = paste0("Temperature_Time_Series_", site_id, ".pdf"),
     out_dir  = plot_dirs$MeanTemp,
     width    = 8,
-    height   = 6
+    height   = 10
   )
 }
 
 
 # ---- Plot: Weekly Temperature by Site (EXO + HOBO + PAR) ----
 
-sites <- sort(unique(exo_temp_week$site))
-gap_weeks <- 2
-
-for (site_id in sites) {
-  
-  date_max_site <- max(
-    c(
-      exo_temp_week$week[exo_temp_week$site == site_id],
-      hobo_temp_week$week[hobo_temp_week$site == site_id],
-      par_temp_week$week[par_temp_week$site == site_id]
-    ),
-    na.rm = TRUE
-  )
-  
-  exo_plot <- exo_temp_week %>%
-    filter(site == site_id, week >= DATE_MIN, week <= date_max_site) %>%
-    arrange(week) %>%
-    mutate(
-      gap     = c(0, as.numeric(diff(week))),
-      line_id = cumsum(gap > (7 * gap_weeks))
-    )
-  
-  hobo_plot <- hobo_temp_week %>%
-    filter(site == site_id, week >= as.Date("2024-05-01"), week <= date_max_site) %>%
-    arrange(week) %>%
-    mutate(
-      gap     = c(0, as.numeric(diff(week))),
-      line_id = cumsum(gap > (7 * gap_weeks))
-    )
-  
-  par_plot <- par_temp_week %>%
-    filter(site == site_id, week >= DATE_MIN, week <= date_max_site) %>%
-    arrange(week) %>%
-    mutate(
-      gap     = c(0, as.numeric(diff(week))),
-      line_id = cumsum(gap > (7 * gap_weeks))
-    )
-  
-  p <- ggplot() +
-    geom_line(
-      data = exo_plot,
-      aes(x = week, y = MeanTemp, group = line_id, color = "EXO"),
-      linewidth = 0.9
-    ) +
-    geom_line(
-      data = hobo_plot,
-      aes(x = week, y = MeanTemp, group = line_id, color = "HOBO"),
-      linewidth = 0.9
-    ) +
-    geom_line(
-      data = par_plot,
-      aes(x = week, y = MeanTemp, group = line_id),
-      color = "black",
-      linewidth = 0.8
-    ) +
-    scale_color_manual(values = c(
-      "EXO"  = "#377EB8",
-      "HOBO" = "#E41A1C"
-    )) +
-    scale_y_continuous(limits = c(0, 20), expand = c(0, 0)) +
-    scale_x_date(date_labels = "%b %Y", date_breaks = "1 month", expand = c(0.01, 0)) +
-    coord_cartesian(xlim = c(DATE_MIN, date_max_site)) +
-    labs(
-      title = paste("Weekly Temperature Time Series –", site_id),
-      y     = "Temperature (°C)"
-    ) +
-    base_theme() +
-    theme(legend.title = element_blank())
-  
-  save_plot(
-    p        = p,
-    filename = paste0("Temperature_Time_Series_WEEKLY_", site_id, ".pdf"),
-    out_dir  = plot_dirs$MeanTemp,
-    width    = 10,
-    height   = 6
-  )
-}
+# sites <- sort(unique(exo_temp_week$site))
+# gap_weeks <- 2
+# 
+# for (site_id in sites) {
+#   
+#   date_max_site <- max(
+#     c(
+#       exo_temp_week$week[exo_temp_week$site == site_id],
+#       hobo_temp_week$week[hobo_temp_week$site == site_id],
+#       par_temp_week$week[par_temp_week$site == site_id]
+#     ),
+#     na.rm = TRUE
+#   )
+#   
+#   exo_plot <- exo_temp_week %>%
+#     filter(site == site_id, week >= DATE_MIN, week <= date_max_site) %>%
+#     arrange(week) %>%
+#     mutate(
+#       gap     = c(0, as.numeric(diff(week))),
+#       line_id = cumsum(gap > (7 * gap_weeks))
+#     )
+#   
+#   hobo_plot <- hobo_temp_week %>%
+#     filter(site == site_id, week >= as.Date("2024-05-01"), week <= date_max_site) %>%
+#     arrange(week) %>%
+#     mutate(
+#       gap     = c(0, as.numeric(diff(week))),
+#       line_id = cumsum(gap > (7 * gap_weeks))
+#     )
+#   
+#   par_plot <- par_temp_week %>%
+#     filter(site == site_id, week >= DATE_MIN, week <= date_max_site) %>%
+#     arrange(week) %>%
+#     mutate(
+#       gap     = c(0, as.numeric(diff(week))),
+#       line_id = cumsum(gap > (7 * gap_weeks))
+#     )
+#   
+#   p <- ggplot() +
+#     geom_line(
+#       data = exo_plot,
+#       aes(x = week, y = MeanTemp, group = line_id, color = "EXO"),
+#       linewidth = 0.9
+#     ) +
+#     geom_line(
+#       data = hobo_plot,
+#       aes(x = week, y = MeanTemp, group = line_id, color = "HOBO"),
+#       linewidth = 0.9
+#     ) +
+#     geom_line(
+#       data = par_plot,
+#       aes(x = week, y = MeanTemp, group = line_id),
+#       color = "black",
+#       linewidth = 0.8
+#     ) +
+#     scale_color_manual(values = c(
+#       "EXO"  = "#377EB8",
+#       "HOBO" = "#E41A1C"
+#     )) +
+#     scale_y_continuous(limits = c(0, 20), expand = c(0, 0)) +
+#     scale_x_date(date_labels = "%b %Y", date_breaks = "1 month", expand = c(0.01, 0)) +
+#     coord_cartesian(xlim = c(DATE_MIN, date_max_site)) +
+#     labs(
+#       title = paste("Weekly Temperature Time Series –", site_id),
+#       y     = "Temperature (°C)"
+#     ) +
+#     base_theme() +
+#     theme(legend.title = element_blank())
+#   
+#   save_plot(
+#     p        = p,
+#     filename = paste0("Temperature_Time_Series_WEEKLY_", site_id, ".pdf"),
+#     out_dir  = plot_dirs$MeanTemp,
+#     width    = 10,
+#     height   = 6
+#   )
+# }
 
 
 # ---- Plot: Hourly Temperature by Site (EXO + HOBO) ----
 
-exo_hourly  <- exo_dat %>% filter(!is.na(time_utc), !is.na(temp_c))
-hobo_hourly <- hobo_dat %>% filter(!is.na(time_utc), !is.na(temp_c))
-
-sites <- sort(unique(c(as.character(exo_hourly$site), as.character(hobo_hourly$site))))
-sites <- sites[!is.na(sites) & sites != ""]
-gap_hours <- 24 * 7
-
-for (site_id in sites) {
-  
-  exo_plot <- exo_hourly %>%
-    filter(site == site_id, date >= DATE_MIN) %>%
-    arrange(time_utc) %>%
-    mutate(
-      gap_h   = coalesce(as.numeric(difftime(time_utc, lag(time_utc), units = "hours")), 0),
-      line_id = cumsum(gap_h > gap_hours)
-    )
-  
-  hobo_plot <- hobo_hourly %>%
-    filter(site == site_id, as.Date(time_utc) >= as.Date("2024-05-01")) %>%
-    arrange(time_utc) %>%
-    mutate(
-      gap_h   = coalesce(as.numeric(difftime(time_utc, lag(time_utc), units = "hours")), 0),
-      line_id = cumsum(gap_h > gap_hours)
-    )
-  
-  p <- ggplot() +
-    geom_line(
-      data = exo_plot,
-      aes(x = time_utc, y = temp_c, group = line_id, color = "EXO"),
-      linewidth = 0.6
-    ) +
-    geom_line(
-      data = hobo_plot,
-      aes(x = time_utc, y = temp_c, group = line_id, color = "HOBO"),
-      linewidth = 0.6
-    ) +
-    scale_color_manual(values = c(
-      "EXO"  = "#377EB8",
-      "HOBO" = "#E41A1C"
-    )) +
-    scale_y_continuous(limits = c(0, 20), expand = c(0, 0)) +
-    x_scale_monthly_datetime() +
-    coord_cartesian(xlim = c(as.POSIXct(DATE_MIN, tz = "UTC"), NA)) +
-    labs(
-      title = paste("Hourly Temperature Time Series –", site_id),
-      y     = "Temperature (°C)"
-    ) +
-    base_theme() +
-    theme(legend.title = element_blank())
-  
-  save_plot(
-    p        = p,
-    filename = paste0("Temperature_Time_Series_HOURLY_", site_id, ".pdf"),
-    out_dir  = plot_dirs$MeanTemp,
-    width    = 10,
-    height   = 6
-  )
-}
+# exo_hourly  <- exo_dat %>% filter(!is.na(time_utc), !is.na(temp_c))
+# hobo_hourly <- hobo_dat %>% filter(!is.na(time_utc), !is.na(temp_c))
+# 
+# sites <- sort(unique(c(as.character(exo_hourly$site), as.character(hobo_hourly$site))))
+# sites <- sites[!is.na(sites) & sites != ""]
+# gap_hours <- 24 * 7
+# 
+# for (site_id in sites) {
+#   
+#   exo_plot <- exo_hourly %>%
+#     filter(site == site_id, date >= DATE_MIN) %>%
+#     arrange(time_utc) %>%
+#     mutate(
+#       gap_h   = coalesce(as.numeric(difftime(time_utc, lag(time_utc), units = "hours")), 0),
+#       line_id = cumsum(gap_h > gap_hours)
+#     )
+#   
+#   hobo_plot <- hobo_hourly %>%
+#     filter(site == site_id, as.Date(time_utc) >= as.Date("2024-05-01")) %>%
+#     arrange(time_utc) %>%
+#     mutate(
+#       gap_h   = coalesce(as.numeric(difftime(time_utc, lag(time_utc), units = "hours")), 0),
+#       line_id = cumsum(gap_h > gap_hours)
+#     )
+#   
+#   p <- ggplot() +
+#     geom_line(
+#       data = exo_plot,
+#       aes(x = time_utc, y = temp_c, group = line_id, color = "EXO"),
+#       linewidth = 0.6
+#     ) +
+#     geom_line(
+#       data = hobo_plot,
+#       aes(x = time_utc, y = temp_c, group = line_id, color = "HOBO"),
+#       linewidth = 0.6
+#     ) +
+#     scale_color_manual(values = c(
+#       "EXO"  = "#377EB8",
+#       "HOBO" = "#E41A1C"
+#     )) +
+#     scale_y_continuous(limits = c(0, 20), expand = c(0, 0)) +
+#     x_scale_monthly_datetime() +
+#     coord_cartesian(xlim = c(as.POSIXct(DATE_MIN, tz = "UTC"), NA)) +
+#     labs(
+#       title = paste("Hourly Temperature Time Series –", site_id),
+#       y     = "Temperature (°C)"
+#     ) +
+#     base_theme() +
+#     theme(legend.title = element_blank())
+#   
+#   save_plot(
+#     p        = p,
+#     filename = paste0("Temperature_Time_Series_HOURLY_", site_id, ".pdf"),
+#     out_dir  = plot_dirs$MeanTemp,
+#     width    = 10,
+#     height   = 6
+#   )
+# }
 
 
 # ---- Plot: Daily Salinity by Site (EXO + RBR + HOBO) ----
@@ -689,8 +692,9 @@ for (site_id in sites) {
       "RBR (surface)" = "#E41A1C"
     )) +
     scale_y_continuous(limits = c(10, 35), expand = c(0, 0)) +
-    scale_x_date(date_labels = "%b %Y", date_breaks = "1 month", expand = c(0.01, 0)) +
-    coord_cartesian(xlim = c(DATE_MIN, NA)) +
+    # scale_x_date(date_labels = "%b %Y", date_breaks = "1 month", expand = c(0.01, 0)) +
+    # coord_cartesian(xlim = c(DATE_MIN, NA)) +
+    facet_wrap(~ year(date), scales = "free_x", ncol = 1) +
     labs(
       title = paste("Daily Salinity Time Series –", site_id),
       y     = "Salinity"
@@ -702,130 +706,130 @@ for (site_id in sites) {
     p        = p,
     filename = paste0("Salinity_Time_Series_", site_id, ".pdf"),
     out_dir  = plot_dirs$MeanSal,
-    width    = 10,
-    height   = 6
+    width    = 8,
+    height   = 10
   )
 }
 
 
 # ---- Plot: Weekly Salinity by Site (EXO + HOBO) ----
 
-sites <- sort(unique(exo_sal_week$site))
-gap_weeks <- 2
-
-for (site_id in sites) {
-  
-  exo_plot <- exo_sal_week %>%
-    filter(site == site_id, week >= DATE_MIN) %>%
-    arrange(week) %>%
-    mutate(
-      gap     = c(0, as.numeric(diff(week))),
-      line_id = cumsum(gap > (7 * gap_weeks))
-    )
-  
-  hobo_plot <- hobo_sal_week %>%
-    filter(site == site_id, week >= as.Date("2024-05-01")) %>%
-    arrange(week) %>%
-    mutate(
-      gap     = c(0, as.numeric(diff(week))),
-      line_id = cumsum(gap > (7 * gap_weeks))
-    )
-  
-  p <- ggplot() +
-    geom_line(
-      data = exo_plot,
-      aes(x = week, y = MeanSal, group = line_id, color = "EXO"),
-      linewidth = 0.9
-    ) +
-    geom_line(
-      data = hobo_plot,
-      aes(x = week, y = MeanSal, group = line_id, color = "HOBO"),
-      linewidth = 0.9
-    ) +
-    scale_color_manual(values = c(
-      "EXO"  = "#377EB8",
-      "HOBO" = "#E41A1C"
-    )) +
-    scale_y_continuous(limits = c(10, 35), expand = c(0, 0)) +
-    scale_x_date(date_labels = "%b %Y", date_breaks = "1 month", expand = c(0.01, 0)) +
-    coord_cartesian(xlim = c(DATE_MIN, NA)) +
-    labs(
-      title = paste("Weekly Salinity Time Series –", site_id),
-      y     = "Salinity"
-    ) +
-    base_theme() +
-    theme(legend.title = element_blank())
-  
-  save_plot(
-    p        = p,
-    filename = paste0("Salinity_Time_Series_WEEKLY_", site_id, ".pdf"),
-    out_dir  = plot_dirs$MeanSal,
-    width    = 10,
-    height   = 6
-  )
-}
-
+# sites <- sort(unique(exo_sal_week$site))
+# gap_weeks <- 2
+# 
+# for (site_id in sites) {
+#   
+#   exo_plot <- exo_sal_week %>%
+#     filter(site == site_id, week >= DATE_MIN) %>%
+#     arrange(week) %>%
+#     mutate(
+#       gap     = c(0, as.numeric(diff(week))),
+#       line_id = cumsum(gap > (7 * gap_weeks))
+#     )
+#   
+#   hobo_plot <- hobo_sal_week %>%
+#     filter(site == site_id, week >= as.Date("2024-05-01")) %>%
+#     arrange(week) %>%
+#     mutate(
+#       gap     = c(0, as.numeric(diff(week))),
+#       line_id = cumsum(gap > (7 * gap_weeks))
+#     )
+#   
+#   p <- ggplot() +
+#     geom_line(
+#       data = exo_plot,
+#       aes(x = week, y = MeanSal, group = line_id, color = "EXO"),
+#       linewidth = 0.9
+#     ) +
+#     geom_line(
+#       data = hobo_plot,
+#       aes(x = week, y = MeanSal, group = line_id, color = "HOBO"),
+#       linewidth = 0.9
+#     ) +
+#     scale_color_manual(values = c(
+#       "EXO"  = "#377EB8",
+#       "HOBO" = "#E41A1C"
+#     )) +
+#     scale_y_continuous(limits = c(10, 35), expand = c(0, 0)) +
+#     scale_x_date(date_labels = "%b %Y", date_breaks = "1 month", expand = c(0.01, 0)) +
+#     coord_cartesian(xlim = c(DATE_MIN, NA)) +
+#     labs(
+#       title = paste("Weekly Salinity Time Series –", site_id),
+#       y     = "Salinity"
+#     ) +
+#     base_theme() +
+#     theme(legend.title = element_blank())
+#   
+#   save_plot(
+#     p        = p,
+#     filename = paste0("Salinity_Time_Series_WEEKLY_", site_id, ".pdf"),
+#     out_dir  = plot_dirs$MeanSal,
+#     width    = 10,
+#     height   = 6
+#   )
+# }
+# 
 
 # ---- Plot: Hourly Salinity by Site (EXO + HOBO) ----
 
-exo_hourly  <- exo_dat %>% filter(!is.na(time_utc), !is.na(sal_psu))
-hobo_hourly <- hobo_dat %>% filter(!is.na(time_utc), !is.na(sal_psu))
-
-sites <- sort(unique(c(as.character(exo_hourly$site), as.character(hobo_hourly$site))))
-sites <- sites[!is.na(sites) & sites != ""]
-gap_hours <- 24 * 7
-
-for (site_id in sites) {
-  
-  exo_plot <- exo_hourly %>%
-    filter(site == site_id, as.Date(time_utc) >= DATE_MIN) %>%
-    arrange(time_utc) %>%
-    mutate(
-      gap_h   = coalesce(as.numeric(difftime(time_utc, lag(time_utc), units = "hours")), 0),
-      line_id = cumsum(gap_h > gap_hours)
-    )
-  
-  hobo_plot <- hobo_hourly %>%
-    filter(site == site_id, as.Date(time_utc) >= as.Date("2024-05-01")) %>%
-    arrange(time_utc) %>%
-    mutate(
-      gap_h   = coalesce(as.numeric(difftime(time_utc, lag(time_utc), units = "hours")), 0),
-      line_id = cumsum(gap_h > gap_hours)
-    )
-  
-  p <- ggplot() +
-    geom_line(
-      data = exo_plot,
-      aes(x = time_utc, y = sal_psu, group = line_id, color = "EXO"),
-      linewidth = 0.6
-    ) +
-    geom_line(
-      data = hobo_plot,
-      aes(x = time_utc, y = sal_psu, group = line_id, color = "HOBO"),
-      linewidth = 0.6
-    ) +
-    scale_color_manual(values = c(
-      "EXO"  = "#377EB8",
-      "HOBO" = "#E41A1C"
-    )) +
-    scale_y_continuous(limits = c(10, 35), expand = c(0, 0)) +
-    x_scale_monthly_datetime() +
-    coord_cartesian(xlim = c(as.POSIXct(DATE_MIN, tz = "UTC"), NA)) +
-    labs(
-      title = paste("Hourly Salinity Time Series –", site_id),
-      y     = "Salinity"
-    ) +
-    base_theme() +
-    theme(legend.title = element_blank())
-  
-  save_plot(
-    p        = p,
-    filename = paste0("Salinity_Time_Series_HOURLY_", site_id, ".pdf"),
-    out_dir  = plot_dirs$MeanSal,
-    width    = 10,
-    height   = 6
-  )
-}
+# exo_hourly  <- exo_dat %>% filter(!is.na(time_utc), !is.na(sal_psu))
+# hobo_hourly <- hobo_dat %>% filter(!is.na(time_utc), !is.na(sal_psu))
+# 
+# sites <- sort(unique(c(as.character(exo_hourly$site), as.character(hobo_hourly$site))))
+# sites <- sites[!is.na(sites) & sites != ""]
+# gap_hours <- 24 * 7
+# 
+# for (site_id in sites) {
+#   
+#   exo_plot <- exo_hourly %>%
+#     filter(site == site_id, as.Date(time_utc) >= DATE_MIN) %>%
+#     arrange(time_utc) %>%
+#     mutate(
+#       gap_h   = coalesce(as.numeric(difftime(time_utc, lag(time_utc), units = "hours")), 0),
+#       line_id = cumsum(gap_h > gap_hours)
+#     )
+#   
+#   hobo_plot <- hobo_hourly %>%
+#     filter(site == site_id, as.Date(time_utc) >= as.Date("2024-05-01")) %>%
+#     arrange(time_utc) %>%
+#     mutate(
+#       gap_h   = coalesce(as.numeric(difftime(time_utc, lag(time_utc), units = "hours")), 0),
+#       line_id = cumsum(gap_h > gap_hours)
+#     )
+#   
+#   p <- ggplot() +
+#     geom_line(
+#       data = exo_plot,
+#       aes(x = time_utc, y = sal_psu, group = line_id, color = "EXO"),
+#       linewidth = 0.6
+#     ) +
+#     geom_line(
+#       data = hobo_plot,
+#       aes(x = time_utc, y = sal_psu, group = line_id, color = "HOBO"),
+#       linewidth = 0.6
+#     ) +
+#     scale_color_manual(values = c(
+#       "EXO"  = "#377EB8",
+#       "HOBO" = "#E41A1C"
+#     )) +
+#     scale_y_continuous(limits = c(10, 35), expand = c(0, 0)) +
+#     x_scale_monthly_datetime() +
+#     coord_cartesian(xlim = c(as.POSIXct(DATE_MIN, tz = "UTC"), NA)) +
+#     labs(
+#       title = paste("Hourly Salinity Time Series –", site_id),
+#       y     = "Salinity"
+#     ) +
+#     base_theme() +
+#     theme(legend.title = element_blank())
+#   
+#   save_plot(
+#     p        = p,
+#     filename = paste0("Salinity_Time_Series_HOURLY_", site_id, ".pdf"),
+#     out_dir  = plot_dirs$MeanSal,
+#     width    = 10,
+#     height   = 6
+#   )
+# }
 
 
 # ---- Plot: Daily Chlorophyll by Site (EXO) ----
@@ -909,4 +913,124 @@ for (site_id in sites) {
     width    = 10,
     height   = 6
   )
+  
+  
+  # Current Data Analysis -------------
+  
+  # Percentage of time with current speed < 5 cm/s by site
+  low_speed_summary <- tcm_dat |>
+    group_by(site) |>
+    summarise(
+      total_obs       = sum(!is.na(speed_cm_s)),
+      obs_below_5     = sum(speed_cm_s < 5, na.rm = TRUE),
+      pct_time_below5 = mean(speed_cm_s < 5, na.rm = TRUE) * 100,
+      .groups         = "drop"
+    )
+  
+  print(low_speed_summary)
+  
+  # Bin directions into 15-degree sectors and speed into bins
+  rose_data <- tcm_dat %>%
+    mutate(
+      dir_bin = cut(
+        (heading_deg + 7.5) %% 360,
+        breaks = seq(0, 360, by = 15),
+        labels = seq(0, 345, by = 15),
+        include.lowest = TRUE
+      ),
+      speed_bin = cut(
+        speed_cm_s,
+        breaks = c(0, 5, 10, 20, 40, Inf),
+        labels = c("0-5", "5-10", "10-20", "20-40", ">40")
+      )
+    ) %>%
+    filter(!is.na(dir_bin), !is.na(speed_bin))
+  
+  rose <- ggplot(rose_data, aes(x = dir_bin, fill = speed_bin)) +
+    geom_bar(width = 0.95, color = "white", linewidth = 0.2) +
+    coord_polar(start = -pi / 24) + # Centers North (0°) at the top
+    facet_wrap(~ site, scales = "free_y") +
+    scale_fill_viridis_d(option = "plasma", direction = -1, name = "Speed (cm/s)") +
+    labs(
+      title = "Current Roses by Site",
+      x = NULL,
+      y = "Observation Count"
+    ) +
+    theme_minimal() +
+    theme(
+      axis.text.y = element_blank(),
+      axis.ticks.y = element_blank()
+    )
+  
+  rose
+  
+  #Make the same plots but only during the primary growing season (Apr to Oct)
+  
+  # 1. Bin directions and speeds, then calculate percentages per site
+  
+  tcm_apr_oct <-  tcm_dat |> filter(between(month(date), 4, 10))
+  
+  rose_pct <- tcm_apr_oct %>%
+    mutate(
+      dir_bin = cut(
+        (heading_deg + 15) %% 360,
+        breaks = seq(0, 360, by = 30),
+        labels = seq(0, 345, by = 30),
+        include.lowest = TRUE
+      ),
+      speed_bin = cut(
+        speed_cm_s,
+        breaks = c(0, 5, 10, 20, 40, Inf),
+        labels = c("0-5", "5-10", "10-20", "20-40", ">40"),
+        include.lowest = TRUE
+      )
+    ) %>%
+    filter(!is.na(dir_bin), !is.na(speed_bin)) %>%
+    count(site, dir_bin, speed_bin) %>%
+    group_by(site) %>%
+    mutate(pct = (n / sum(n)) * 100) %>%
+    ungroup()
+  
+  # 2. Define ring intervals dynamically based on the tallest wedge across all sites
+  max_pct <- rose_pct %>%
+    group_by(site, dir_bin) %>%
+    summarise(total_pct = sum(pct), .groups = "drop") %>%
+    pull(total_pct) %>%
+    max()
+  
+  ring_step   <- if (max_pct > 25) 10 else 5
+  ring_breaks <- seq(ring_step, ceiling(max_pct / ring_step) * ring_step, by = ring_step)
+  
+  ring_labels <- data.frame(
+    x     = factor("45", levels = levels(rose_pct$dir_bin)), # Places labels along NE spoke
+    y     = ring_breaks,
+    label = paste0(ring_breaks, "%")
+  )
+  
+  # 3. Plot with concentric ring labels
+  ggplot(rose_pct, aes(x = dir_bin, y = pct, fill = speed_bin)) +
+    geom_col(width = 0.95, color = "white", linewidth = 0.2) +
+    geom_text(
+      data = ring_labels,
+      aes(x = x, y = y, label = label),
+      inherit.aes = FALSE,
+      size = 2.8,
+      color = "grey30",
+      fontface = "bold"
+    ) +
+    coord_polar(start = -pi / 24) +
+    scale_y_continuous(breaks = ring_breaks) +
+    facet_wrap(~ site) +
+    scale_fill_viridis_d(option = "plasma", direction = -1, name = "Speed (cm/s)") +
+    labs(
+      title = "Current Roses by Site — % of Observations (April – October)",
+      x = NULL,
+      y = NULL
+    ) +
+    theme_minimal() +
+    theme(
+      axis.text.y = element_blank(),
+      axis.ticks.y = element_blank(),
+      panel.grid.major.y = element_line(color = "grey80", linetype = "dashed")
+    )
 }
