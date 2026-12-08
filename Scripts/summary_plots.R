@@ -34,21 +34,21 @@ dir.outputs <- file.path(dir, "Outputs")
 # Helper: parse mixed "date only" / "date + time" strings as UTC
 parse_utc <- function(x) {
   parse_date_time(as.character(x),
-                  orders = c("Ymd HMS", "Ymd HM", "Ymd"),
+                  orders = c("mdY HMS", "mdY HM", "mdY"),
                   tz = "UTC", quiet = TRUE)
 }
 
 # ---- EXO ----
 exo <- read.csv(file.path(dir.data, "EXO_I__05NOV26_JC.csv"))
 exo$TIME_UTC <- parse_utc(exo$TIME_UTC)
-exo$DATE     <- as_date(exo$DATE)
+exo$DATE     <- mdy(exo$DATE)
 
 # ---- HOBO ----
 hobo <- read.csv(file.path(dir.data, "HOBO_06NOV26_SG.csv"))
 colnames(hobo) <- toupper(colnames(hobo))
 hobo <- hobo %>% rename(TEMP = TEMP_C)
 hobo$TIME_UTC <- parse_utc(hobo$TIME_UTC)
-hobo$DATE     <- as_date(hobo$DATE)
+hobo$DATE     <- mdy(hobo$DATE)
 
 # ---- Check for anything that still failed to parse ----
 sum(is.na(exo$TIME_UTC))
@@ -279,5 +279,7 @@ df1 <- df_try
 hobo <- hobo_dataI
   
 exo <- exo_dataI
+
+
 
 
