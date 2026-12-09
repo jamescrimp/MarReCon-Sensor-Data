@@ -41,10 +41,8 @@ for (file in csv_files) {
 }
 
 # Combine into one data frame
-combined_df <- bind_rows(data_list, .id = "file_path")
+exo_dataI <- bind_rows(data_list, .id = "file_path")
 
-exo_dataI <- combined_df
-#exo_dataI is all insitu exo data combined 
 str(exo_dataI)
 
 # Get rid of column 3 and 22 (site name from file and filepath)
