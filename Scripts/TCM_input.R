@@ -129,14 +129,6 @@ for (file in temp_files) {
 
 temp_data <- bind_rows(temp_list)
 
-
-#Perform quick check to make sure the time stamps are the same between current
-#and temp data
-in_df1_only <- anti_join(current_data, temp_data, by = "ISO 8601 Time")
-in_df2_only <- anti_join(temp_data, current_data, by = "ISO 8601 Time")
-
-
-
 # Merge current and temp data
 
 tcm_data <- left_join(current_data, temp_data, by = c("site", "ISO 8601 Time"))
@@ -240,8 +232,6 @@ write.csv(
 #Set Parameters
 raw_output_dir <- file.path(dir.outputs, "tcm_data_plots")
 dir.create(raw_output_dir, showWarnings = FALSE, recursive = TRUE)
-
-raw_prefix <- "Raw_"
 
 #Determine common date range across the entire dataset
 date_range <- range(tcm_data$date, na.rm = TRUE)
@@ -350,7 +340,7 @@ deploy_bounds <- tcm_data %>%
     .groups      = "drop"
   )
 
-DAYS_TRIM <- 6
+DAYS_TRIM <- 2
 
 ends_trimmed <- tcm_data %>%
   group_by(source_file) %>%
@@ -369,6 +359,43 @@ dev.off()
 
 # Manual data deletion ----------------------------------------------------
 
+
+#2 days wasn't enough for a lot of deployments, so we will manually trim some extra 
+#off some that need it
+
+
+trim_rules <- tribble(
+  ~file_name,                             ~trim_start_days, ~trim_end_days,
+  "2307058_KBY_BCF1_17OCT23_Current.csv", 0,                4,
+  "2306038_KBY_BCF1_03APR24_Current.csv", 0,                3,
+  "2307054_KBY_BCF1_21SEP24_Current.csv", 0,                0,
+  "2307059_KBY_BCF1_17MAR25_Current.csv", 0,                4,
+  "2306038_KBY_BCF1_02JUN25_Current.csv", 3,                3,
+  "2307055_KBY_BCF1_06APR26_Current.csv", 0,                0,
+  "2307054_KBY_MIO1_30MAY25_Current.csv", 3,                2,
+  "2307054_KBY_MIO1_06NOV25_Current.csv", 0,                1,
+  "2306038_KBY_MIO1_30JUL26_Current.csv", 1,                2,
+  "2307050_PWS_ROK1_24OCT24_Current.csv", 0,                2,
+  "2307057_WS_SBO1_24OCT24_Current.csv",  0,                0,
+  "2306039_KBY_SSF1_04APR26_Current.csv", 0,                0
+)
+
+ends_trimmed <- ends_trimmed %>%
+  mutate(file_name = basename(source_file)) %>%
+  left_join(trim_rules, by = "file_name") %>%
+  group_by(source_file) %>%
+  filter(
+    Time_UTC >= min(Time_UTC, na.rm = TRUE) + ddays(coalesce(trim_start_days, 0)),
+    Time_UTC <= max(Time_UTC, na.rm = TRUE) - ddays(coalesce(trim_end_days, 0))
+  ) %>%
+  ungroup() %>%
+  select(-file_name, -trim_start_days, -trim_end_days)
+
+#Now lets take another look
+dev.off()
+plot_tcm_qc(ends_trimmed)
+dev.off()
+
 #Lets do some manual data deletion for times when I know a deployment is funky
 
 
@@ -379,8 +406,20 @@ dev.off()
 tcm_clean <- ends_trimmed %>% 
   filter(!(site == "SSF1" & between(date, as.Date("2026-04-24"), as.Date("2026-04-30"))))
 
+
+#MIO1 
+
+tcm_clean <- tcm_clean %>%
+  mutate(
+    Heading_deg = if_else(
+      site == "MIO1" & basename(source_file) == "2307054_KBY_MIO1_06NOV25_Current.csv",
+      NA_real_,
+      Heading_deg
+    )
+  )
+
 #Now lets take another look
-date_range <- range(tcm_data$date, na.rm = TRUE)
+dev.off()
 plot_tcm_qc(tcm_clean)
 dev.off()
 
