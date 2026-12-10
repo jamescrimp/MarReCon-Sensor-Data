@@ -578,16 +578,17 @@ for (site_id in sites) {
   # Current Data Analysis -------------
   
   # Percentage of time with current speed < 5 cm/s by site
-  low_speed_summary <- tcm_dat |>
-    group_by(site) |>
-    summarise(
-      total_obs       = sum(!is.na(speed_cm_s)),
-      obs_below_5     = sum(speed_cm_s < 5, na.rm = TRUE),
-      pct_time_below5 = mean(speed_cm_s < 5, na.rm = TRUE) * 100,
-      .groups         = "drop"
-    )
-  
-  print(low_speed_summary)
+speed_summary <- tcm_dat |>
+  group_by(site) |>
+  summarise(
+    total_obs       = sum(!is.na(speed_cm_s)),
+    mean_speed      = mean(speed_cm_s, na.rm = TRUE),
+    obs_below_5     = sum(speed_cm_s < 5, na.rm = TRUE),
+    pct_time_below5 = mean(speed_cm_s < 5, na.rm = TRUE) * 100,
+    .groups         = "drop"
+  )
+
+  print(speed_summary)
   
   # Bin directions into 15-degree sectors and speed into bins
   rose_data <- tcm_dat %>%

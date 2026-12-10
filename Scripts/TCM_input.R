@@ -1,24 +1,20 @@
 
 #  TCM-1 Current meter input and QAQC
 #
-#  Purpose:
+#  Part 1: Import and organizae
 #   - Locate and import all TCM CSVs
 #   - Attach deployment metadata from filenames
 #   - Add spatial (lat/lon) and regional context
 #   - Export a single combined CSV for QC and analysis
 #
-#  Notes:
-#   - Site codes are inferred from filenames
-#   - Coordinates match EXO / PAR sensor locations
+#  Part 2: QAQC
+
 
 
 
 # Load required packages
-library(readr)      # Fast and consistent CSV reading
-library(dplyr)      # Data wrangling
-library(stringr)    # Filename parsing via regex
-library(lubridate)  # Date-time parsing
-library(ggplot2)    # Plotting
+library(tidyverse) # Includes dplyr, stringr, purrr, ggplot2, readr, tibble
+library(lubridate) # For year() and days()
 
 
 # Define working directories
@@ -57,7 +53,6 @@ current_files <- list.files(
 
 # Read and process each CSV
 
-# Initialize list to hold per-file data frames
 current_list <- list()
 
 for (file in current_files) {
@@ -96,7 +91,6 @@ temp_dirs <- list.dirs(
   grep("/Temperature$", x = _, value = TRUE)
 
 
-
 # List all temperature CSV files
 
 # Find all CSV files contained within "Temperature" folders
@@ -110,7 +104,6 @@ temp_files <- list.files(
 
 # Read and process each CSV
 
-# Initialize list to hold per-file data frames
 temp_list <- list()
 
 for (file in temp_files) {
@@ -137,15 +130,24 @@ for (file in temp_files) {
 temp_data <- bind_rows(temp_list)
 
 
-# # Merge current and temp data
-# 
+#Perform quick check to make sure the time stamps are the same between current
+#and temp data
+in_df1_only <- anti_join(current_data, temp_data, by = "ISO 8601 Time")
+in_df2_only <- anti_join(temp_data, current_data, by = "ISO 8601 Time")
+
+
+
+# Merge current and temp data
+
 tcm_data <- left_join(current_data, temp_data, by = c("site", "ISO 8601 Time"))
-# 
-# 
-# # Remove/rename columns for consistency
-# 
+
+
+
+
+# Remove/rename columns for consistency
+
 tcm_data <- tcm_data[,-c(7, 10)]
-# 
+
 colnames(tcm_data) <- c(
   "Time_UTC",
   "Speed_cm_s",
@@ -157,7 +159,7 @@ colnames(tcm_data) <- c(
   "Temp_C"
 )
 
-#Attache date column
+#Attach date column
 tcm_data$date <- as.Date(tcm_data$Time_UTC)
 
 # Attach latitude and longitude
@@ -194,13 +196,14 @@ region_values <- c(
 tcm_data <- tcm_data %>%
   mutate(region = region_values[site])
 
-
-# Convert timestamps to POSIXct
-
 # Ensure all timestamps are parsed consistently in UTC
-tcm_data <- tcm_data %>%
-  mutate(Time_UTC = ymd_hms(Time_UTC, tz = "UTC"))
 
+tcm_data <- tcm_data %>%
+  mutate(Time_UTC = parse_date_time(
+    Time_UTC,
+    orders = c("ymd HMS", "ymd HM", "ymd"),
+    tz = "UTC"
+  ))
 
 #I need to convert one deployment into 10 minute increments, as I accidentally did it in 1 minute
 
@@ -217,22 +220,14 @@ tcm_data <- tcm_data %>%
       (minute(Time_UTC) %% 10 == 0 & second(Time_UTC) == 0)
   )
 
-# Export combined dataset
-
-# Write a single CSV for QC and analysis pipelines
-write_csv(
-  tcm_data,
-  file.path(dir.csv, "TCM_data.csv")
-)
-
-# Create CSV for 2023
+# Create raw CSV for 2023
 write.csv(
   tcm_data %>% filter(year(as.Date(Time_UTC)) == 2023),
   file.path(dir.csv, "TCM_2023_RAW.csv"),
   row.names = FALSE
 )
 
-# Create CSV for 2024
+# Create raw CSV for 2024
 write.csv(
   tcm_data %>% filter(year(as.Date(Time_UTC)) == 2024),
   file.path(dir.csv, "TCM_2024_RAW.csv"),
@@ -246,7 +241,6 @@ write.csv(
 raw_output_dir <- file.path(dir.outputs, "tcm_data_plots")
 dir.create(raw_output_dir, showWarnings = FALSE, recursive = TRUE)
 
-raw_vars   <- c("Speed_cm_s", "Heading_deg")
 raw_prefix <- "Raw_"
 
 #Determine common date range across the entire dataset
@@ -255,7 +249,7 @@ date_range <- range(tcm_data$date, na.rm = TRUE)
 # Create a raw diagnostic plotting function
 
 plot_tcm_qc <- function(data,
-                        vars = c("Speed_cm_s", "Heading_deg"),
+                        vars = c("Speed_cm_s", "Heading_deg", "Temp_C"),
                         prefix = "",
                         out_dir = NULL,
                         save_pdf = FALSE,
@@ -347,49 +341,26 @@ dev.off()
 
 # ---- 3. Trim deployment edges ------------------------------
 
-# Set parameters
-trim_thresh   <- 60
-trim_window   <- 144
+deploy_bounds <- tcm_data %>%
+  drop_na(Time_UTC) %>%
+  group_by(region, site, source_file) %>%
+  summarise(
+    deploy_start = as.Date(min(Time_UTC, na.rm = TRUE)),
+    deploy_end   = as.Date(max(Time_UTC, na.rm = TRUE)),
+    .groups      = "drop"
+  )
 
-ends_flagged <- tcm_data %>%
+DAYS_TRIM <- 6
+
+ends_trimmed <- tcm_data %>%
   group_by(source_file) %>%
-  group_modify(~ {
-    df <- .x
-    
-    # Identify observations below threshold
-    good <- df[["Speed_cm_s"]] < trim_thresh
-    r    <- rle(good)
-    
-    # Initialize flag
-    df$qc_flag <- "pre_trim"
-    
-    # Find long enough runs of valid data
-    long_runs <- which(r$values & r$lengths >= trim_window)
-    
-    # If no valid block is found, keep everything
-    if (length(long_runs) == 0) {
-      df$qc_flag <- "kept"
-      return(df)
-    }
-    
-    # Determine start/end indices of the valid block
-    run_starts <- cumsum(c(1, head(r$lengths, -1)))
-    start_idx  <- run_starts[long_runs[1]]
-    end_idx    <- run_starts[max(long_runs)] + r$lengths[max(long_runs)] - 1
-    
-    # Apply flags
-    df$qc_flag[start_idx:end_idx] <- "kept"
-    df$qc_flag[end_idx:nrow(df)]  <- "post_trim"
-    
-    df
-  }) %>%
+  filter(
+    date >= min(date) + days(DAYS_TRIM),
+    date <= max(date) - days(DAYS_TRIM)
+  ) %>%
   ungroup()
 
-# Filter trimmed data (keep only "kept" rows)
-ends_trimmed <- ends_flagged %>% filter(qc_flag == "kept")
-
 #Now lets take another look
-date_range <- range(tcm_data$date, na.rm = TRUE)
 plot_tcm_qc(ends_trimmed)
 dev.off()
 
@@ -400,26 +371,12 @@ dev.off()
 
 #Lets do some manual data deletion for times when I know a deployment is funky
 
-#BCF1
-#One sensor was given to Sean in deployment mode but it was several months before
-#he got it deployed on his farm
-
-tcm_clean <- ends_trimmed |> 
-  filter(!(source_file == "2306038_KBY_BCF1_06NOV25_Current.csv" & date < as.Date("2026-02-13")))
-
-#This same sensor remained on for a while after the deployment out of the water
-#before it was read inmso we have to manually delete that data
-
-tcm_clean <- tcm_clean %>% 
-  filter(!(source_file == "2306038_KBY_BCF1_06NOV25_Current.csv" & date > as.Date("2026-04-08")))
-
-
 
 #SSF1
 
 #There were a couple of days in April 2026 when Larry was rearranging his barge and moved the TCM from one side the to the other
 
-tcm_clean <- tcm_clean %>% 
+tcm_clean <- ends_trimmed %>% 
   filter(!(site == "SSF1" & between(date, as.Date("2026-04-24"), as.Date("2026-04-30"))))
 
 #Now lets take another look

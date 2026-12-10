@@ -54,10 +54,246 @@ colnames(eco_dat) <- c("Time_UTC",
 #Change current to cm/s
 
 eco_dat <- eco_dat %>%
-  mutate(across(2:7, ~ .x * 100))
+  mutate(across(c(2,4,5), ~ .x * 100))
+
 
 eco_dat$Time_UTC <- mdy_hms(eco_dat$Time_UTC, tz = "UTC")
 eco_dat$date <- as.Date(eco_dat$Time_UTC)
+
+
+# QAQC --------------------------------------------------------------------
+
+#Set Parameters
+
+#Determine common date range across the entire dataset
+date_range <- range(eco_dat$date, na.rm = TRUE)
+
+# Create a raw diagnostic plotting function
+
+plot_tcm_qc <- function(data,
+                        vars = c("speed_cm_s", "heading_deg"),
+                        prefix = "",
+                        out_dir = NULL,
+                        save_pdf = FALSE,
+                        date_limits = date_range) {
+  
+  if (save_pdf && !is.null(out_dir)) {
+    dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
+  }
+  
+  for (v in vars) {
+    if (save_pdf) {
+      pdf(file.path(out_dir, paste0(prefix, v, ".pdf")), width = 12, height = 6)
+    }
+    
+    for (s in sort(unique(data$site))) {
+      p <- ggplot(
+        data %>% filter(site == s),
+        aes(x = date, y = .data[[v]])
+      ) +
+        geom_point(size = 0.6) +
+        scale_x_date(
+          limits            = date_limits,
+          date_breaks       = "3 months",
+          date_minor_breaks = "1 month",
+          date_labels       = "%b %Y",
+          expand            = c(0.02, 0.02)
+        ) +
+        labs(
+          title = paste(v, "—", s),
+          x     = "Date",
+          y     = if (v == "Speed_cm_s") "Speed (cm/s)" else "Heading (Degrees)",
+          color = "Deployment"
+        ) +
+        theme_minimal() +
+        theme(
+          axis.text.x     = element_text(angle = 45, hjust = 1),
+          legend.position = "bottom"
+        )
+      
+      # Apply variable-specific y-axis formatting
+      if (v == "Heading_deg") {
+        p <- p + scale_y_continuous(
+          breaks = seq(0, 360, by = 20),
+          expand = expansion(mult = c(0, 0.02))
+        )
+        # } else if (v == "Speed_cm_s") {
+        #   p <- p + coord_cartesian(ylim = c(0, 120))
+      }
+      
+      print(p)
+    }
+    
+    if (save_pdf) {
+      dev.off()
+    }
+  }
+}
+
+
+
+# Start on QC -------------------------------------------------------------
+
+#Make a raw diagnostic plot
+
+date_range <- range(eco_dat$date, na.rm = TRUE)
+plot_tcm_qc(eco_dat)
+dev.off()
+
+#We can see that heading data is all over the place and changes quite a bit from deployment to deployment
+#Probably because of all the low current observations that have low accrual
+
+
+# The first thing we want to do is discount directional data when current speed is 
+# below 5 cm/s, as the meter's directional accuracy is unverified below this point
+# To do this, we make headings when speead is < 5 into NAs
+
+eco_dat <- eco_dat |>
+  mutate(
+    Heading_deg = if_else(Speed_cm_s < 5, NA_real_, Heading_deg)
+  )
+
+#We take another look and it is a lot better
+
+date_range <- range(eco_dat$date, na.rm = TRUE)
+plot_tcm_qc(eco_dat)
+dev.off()
+
+#We see spikes in speed data during deployment edges that need to be trimmed
+
+# ---- 3. Trim deployment edges ------------------------------
+
+# Set parameters
+trim_thresh   <- 60
+trim_window   <- 144
+
+ends_flagged <- eco_dat %>%
+  group_by(source_file) %>%
+  group_modify(~ {
+    df <- .x
+    
+    # Identify observations below threshold
+    good <- df[["Speed_cm_s"]] < trim_thresh
+    r    <- rle(good)
+    
+    # Initialize flag
+    df$qc_flag <- "pre_trim"
+    
+    # Find long enough runs of valid data
+    long_runs <- which(r$values & r$lengths >= trim_window)
+    
+    # If no valid block is found, keep everything
+    if (length(long_runs) == 0) {
+      df$qc_flag <- "kept"
+      return(df)
+    }
+    
+    # Determine start/end indices of the valid block
+    run_starts <- cumsum(c(1, head(r$lengths, -1)))
+    start_idx  <- run_starts[long_runs[1]]
+    end_idx    <- run_starts[max(long_runs)] + r$lengths[max(long_runs)] - 1
+    
+    # Apply flags
+    df$qc_flag[start_idx:end_idx] <- "kept"
+    df$qc_flag[end_idx:nrow(df)]  <- "post_trim"
+    
+    df
+  }) %>%
+  ungroup()
+
+# Filter trimmed data (keep only "kept" rows)
+ends_trimmed <- ends_flagged %>% filter(qc_flag == "kept")
+
+#Now lets take another look
+date_range <- range(eco_dat$date, na.rm = TRUE)
+plot_tcm_qc(ends_trimmed)
+dev.off()
+
+#The deployment ends seem to be effectively trimmed off. We still see some outliers
+#and potentially messed up readings, however
+
+# Manual data deletion ----------------------------------------------------
+
+#Lets do some manual data deletion for times when I know a deployment is funky
+
+#BCF1
+#One sensor was given to Sean in deployment mode but it was several months before
+#he got it deployed on his farm
+
+tcm_clean <- ends_trimmed |> 
+  filter(!(source_file == "2306038_KBY_BCF1_06NOV25_Current.csv" & date < as.Date("2026-02-13")))
+
+#This same sensor remained on for a while after the deployment out of the water
+#before it was read inmso we have to manually delete that data
+
+tcm_clean <- tcm_clean %>% 
+  filter(!(source_file == "2306038_KBY_BCF1_06NOV25_Current.csv" & date > as.Date("2026-04-08")))
+
+
+
+#SSF1
+
+#There were a couple of days in April 2026 when Larry was rearranging his barge and moved the TCM from one side the to the other
+
+tcm_clean <- tcm_clean %>% 
+  filter(!(site == "SSF1" & between(date, as.Date("2026-04-24"), as.Date("2026-04-30"))))
+
+#Now lets take another look
+date_range <- range(eco_dat$date, na.rm = TRUE)
+plot_tcm_qc(tcm_clean)
+dev.off()
+
+#We're looking pretty good. There are still some outliers from who knows what
+#that we will try to get rid of through SD flagging
+
+# ---- 4. SD-based QC outlier flagging -----------------------
+
+#Set parameters
+sd_multiplier <- 3
+
+sd_flagged <- tcm_clean %>%
+  arrange(site, Time_UTC) %>%
+  group_by(site) %>%
+  mutate(
+    sd_speed   = sd(.data[["Speed_cm_s"]], na.rm = TRUE),
+    diff_prev  = abs(.data[["Speed_cm_s"]] - lag(.data[["Speed_cm_s"]])),
+    qc_sd_flag = ifelse(
+      !is.na(diff_prev) & diff_prev > sd_multiplier * sd_speed,
+      "post_trim",
+      "kept"
+    )
+  ) %>%
+  ungroup() %>%
+  select(-sd_speed, -diff_prev)
+
+# Filter SD outliers (keep only "kept" rows)
+sd_trimmed <- sd_flagged %>% filter(qc_sd_flag == "kept")
+
+#Another look
+date_range <- range(eco_dat$date, na.rm = TRUE)
+plot_tcm_qc(sd_trimmed)
+dev.off()
+
+
+#Data looks good
+
+
+# ---- Clean data export ----------------------------------
+
+# Remove helper QC columns before export
+tcm_clean <- sd_trimmed[, c(-1, -10, -11, -13, -14)]
+
+# Create CSV for 2023
+write.csv(
+  tcm_clean %>% filter(year(date) == 2023),
+  file.path(dir.csv, "TCM_2023_QAQC.csv"),
+  row.names = FALSE
+)
+
+# Export complete cleaned dataset
+write_csv(tcm_clean, file.path(dir.csv, "tcm_clean.csv"))
+
+
 
 # Current Data Analysis -------------
 
