@@ -446,7 +446,7 @@ dev.off()
 # ---- Clean data export ----------------------------------
 
 # Remove source_file column
-tcm_clean <- sd_trimmed[,c(-6,-9,-13)]
+tcm_clean <- sd_trimmed[,c(-6, -13)]
 
 #Reorder columns
 
@@ -454,6 +454,20 @@ tcm_clean <- sd_trimmed[,c(-6,-9,-13)]
 write.csv(
   tcm_clean %>% filter(year(date) == 2023),
   file.path(dir.csv, "TCM_2023_QAQC.csv"),
+  row.names = FALSE
+)
+
+# Create CSV for 2024
+write.csv(
+  tcm_clean %>% filter(year(date) == 2024),
+  file.path(dir.csv, "TCM_2024_QAQC.csv"),
+  row.names = FALSE
+)
+
+# Create CSV for 2025
+write.csv(
+  tcm_clean %>% filter(year(date) == 2025),
+  file.path(dir.csv, "TCM_2025_QAQC.csv"),
   row.names = FALSE
 )
 
