@@ -1,30 +1,18 @@
 
-#  TCM-1 Current meter input and QAQC
-#
-#  Part 1: Import and organizae
-#   - Locate and import all TCM CSVs
-#   - Attach deployment metadata from filenames
-#   - Add spatial (lat/lon) and regional context
-#   - Export a single combined CSV for QC and analysis
-#
-#  Part 2: QAQC
+# TCM-1 Current Meter Input and QAQC
+# Part 1: Import, attach spatial/deployment metadata, and export raw yearly CSVs
+# Part 2: Filter low-speed headings, trim deployment edges, remove anomalies, and export QAQC data
+
+library(tidyverse)
 
 
+# 1. Setup & Directory Paths ----------------------------------------------
 
-
-# Load required packages
-library(tidyverse) # Includes dplyr, stringr, purrr, ggplot2, readr, tibble
-library(lubridate) # For year() and days()
-
-
-# Define working directories
-wd <- getwd()
-
-# James drive path
-dir <- file.path("~/Library/CloudStorage/GoogleDrive-jcrimp@alaska.edu/Shared drives/Mariculture ReCon/Data/Sensor Data Management")
-dir.data <- file.path(dir, "Raw data from sensors/TCM1")
-dir.outputs <- file.path(dir, "Outputs")
-dir.csv     <- file.path(dir, "CSVs")
+#James
+dir_base    <- "~/Library/CloudStorage/GoogleDrive-jcrimp@alaska.edu/Shared drives/Mariculture ReCon/Data/Sensor Data Management"
+dir.data    <- file.path(dir_base, "Raw data from sensors/TCM1")
+dir.outputs <- file.path(dir_base, "Outputs")
+dir.csv     <- file.path(dir_base, "CSVs")
 
 
 # -Identify folders containing current data
@@ -226,15 +214,22 @@ write.csv(
   row.names = FALSE
 )
 
+# Create raw CSV for 2025
+write.csv(
+  tcm_data %>% filter(year(as.Date(Time_UTC)) == 2025),
+  file.path(dir.csv, "TCM_2025_RAW.csv"),
+  row.names = FALSE
+)
+
 
 # QAQC --------------------------------------------------------------------
 
-#Set Parameters
-raw_output_dir <- file.path(dir.outputs, "tcm_data_plots")
-dir.create(raw_output_dir, showWarnings = FALSE, recursive = TRUE)
-
-#Determine common date range across the entire dataset
-date_range <- range(tcm_data$date, na.rm = TRUE)
+# #Set Parameters
+# raw_output_dir <- file.path(dir.outputs, "tcm_data_plots")
+# dir.create(raw_output_dir, showWarnings = FALSE, recursive = TRUE)
+# 
+# #Determine common date range across the entire dataset
+# date_range <- range(tcm_data$date, na.rm = TRUE)
 
 # Create a raw diagnostic plotting function
 
@@ -243,22 +238,27 @@ plot_tcm_qc <- function(data,
                         prefix = "",
                         out_dir = NULL,
                         save_pdf = FALSE,
-                        date_limits = date_range) {
+                        date_limits = range(data$date, na.rm = TRUE)) {
+  
+  y_labels <- c(
+    Speed_cm_s  = "Speed (cm/s)",
+    Heading_deg = "Heading (Degrees)",
+    Temp_C      = "Temperature (°C)"
+  )
   
   if (save_pdf && !is.null(out_dir)) {
     dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
   }
   
   for (v in vars) {
-    if (save_pdf) {
+    if (save_pdf && !is.null(out_dir)) {
       pdf(file.path(out_dir, paste0(prefix, v, ".pdf")), width = 12, height = 6)
     }
     
     for (s in sort(unique(data$site))) {
-      p <- ggplot(
-        data %>% filter(site == s),
-        aes(x = date, y = .data[[v]], color = source_file)
-      ) +
+      p <- data |>
+        filter(site == s) |>
+        ggplot(aes(x = date, y = .data[[v]], color = source_file)) +
         geom_point(size = 0.6) +
         scale_x_date(
           limits            = date_limits,
@@ -270,7 +270,7 @@ plot_tcm_qc <- function(data,
         labs(
           title = paste(v, "—", s),
           x     = "Date",
-          y     = if (v == "Speed_cm_s") "Speed (cm/s)" else "Heading (Degrees)",
+          y     = y_labels[[v]],
           color = "Deployment"
         ) +
         theme_minimal() +
@@ -279,22 +279,14 @@ plot_tcm_qc <- function(data,
           legend.position = "bottom"
         )
       
-      # Apply variable-specific y-axis formatting
       if (v == "Heading_deg") {
-        p <- p + scale_y_continuous(
-          breaks = seq(0, 360, by = 20),
-          expand = expansion(mult = c(0, 0.02))
-        )
-      # } else if (v == "Speed_cm_s") {
-      #   p <- p + coord_cartesian(ylim = c(0, 120))
+        p <- p + scale_y_continuous(breaks = seq(0, 360, by = 20), expand = expansion(mult = c(0, 0.02)))
       }
       
       print(p)
     }
     
-    if (save_pdf) {
-      dev.off()
-    }
+    if (save_pdf && !is.null(out_dir)) dev.off()
   }
 }
 
@@ -303,8 +295,6 @@ plot_tcm_qc <- function(data,
 # Start on QC -------------------------------------------------------------
 
 #Make a raw diagnostic plot
-
-date_range <- range(tcm_data$date, na.rm = TRUE)
 plot_tcm_qc(tcm_data)
 dev.off()
 
@@ -322,9 +312,7 @@ tcm_data <- tcm_data |>
   )
 
 #We take another look and it is a lot better
-
-date_range <- range(tcm_data$date, na.rm = TRUE)
-plot_tcm_qc(tcm_data)
+plot_tcm_qc(tcm_data, vars = "Heading_deg")
 dev.off()
 
 #We see spikes in speed data during deployment edges that need to be trimmed
@@ -354,14 +342,11 @@ ends_trimmed <- tcm_data %>%
 plot_tcm_qc(ends_trimmed)
 dev.off()
 
-#The deployment ends seem to be effectively trimmed off. We still see some outliers
-#and potentially messed up readings, however
+#This cleans up some of the deployment edges, though a lot are still there
+#for times when we started data reading on the sensors 
+#a while before/after putting them in the water
 
 # Manual data deletion ----------------------------------------------------
-
-
-#2 days wasn't enough for a lot of deployments, so we will manually trim some extra 
-#off some that need it
 
 
 trim_rules <- tribble(
@@ -369,18 +354,18 @@ trim_rules <- tribble(
   "2307058_KBY_BCF1_17OCT23_Current.csv", 0,                4,
   "2306038_KBY_BCF1_03APR24_Current.csv", 0,                3,
   "2307054_KBY_BCF1_21SEP24_Current.csv", 0,                0,
-  "2307059_KBY_BCF1_17MAR25_Current.csv", 0,                4,
+  "2307059_KBY_BCF1_17MAR25_Current.csv", 0,                24,
   "2306038_KBY_BCF1_02JUN25_Current.csv", 3,                3,
   "2307055_KBY_BCF1_06APR26_Current.csv", 0,                0,
-  "2307054_KBY_MIO1_30MAY25_Current.csv", 3,                2,
+  "2307054_KBY_MIO1_30MAY25_Current.csv", 4,                2,
   "2307054_KBY_MIO1_06NOV25_Current.csv", 0,                1,
   "2306038_KBY_MIO1_30JUL26_Current.csv", 1,                2,
   "2307050_PWS_ROK1_24OCT24_Current.csv", 0,                2,
   "2307057_WS_SBO1_24OCT24_Current.csv",  0,                0,
-  "2306039_KBY_SSF1_04APR26_Current.csv", 0,                0
+  "2306039_KBY_SSF1_04APR26_Current.csv", 0,                1
 )
 
-ends_trimmed <- ends_trimmed %>%
+manually_trimmed <- ends_trimmed %>%
   mutate(file_name = basename(source_file)) %>%
   left_join(trim_rules, by = "file_name") %>%
   group_by(source_file) %>%
@@ -392,8 +377,7 @@ ends_trimmed <- ends_trimmed %>%
   select(-file_name, -trim_start_days, -trim_end_days)
 
 #Now lets take another look
-dev.off()
-plot_tcm_qc(ends_trimmed)
+plot_tcm_qc(manually_trimmed)
 dev.off()
 
 #Lets do some manual data deletion for times when I know a deployment is funky
@@ -403,7 +387,7 @@ dev.off()
 
 #There were a couple of days in April 2026 when Larry was rearranging his barge and moved the TCM from one side the to the other
 
-tcm_clean <- ends_trimmed %>% 
+tcm_clean <- manually_trimmed %>% 
   filter(!(site == "SSF1" & between(date, as.Date("2026-04-24"), as.Date("2026-04-30"))))
 
 
@@ -411,15 +395,17 @@ tcm_clean <- ends_trimmed %>%
 
 tcm_clean <- tcm_clean %>%
   mutate(
-    Heading_deg = if_else(
-      site == "MIO1" & basename(source_file) == "2307054_KBY_MIO1_06NOV25_Current.csv",
-      NA_real_,
-      Heading_deg
+    across(
+      c(Heading_deg, Speed_cm_s),
+      ~ if_else(
+        site == "MIO1" & basename(source_file) == "2307054_KBY_MIO1_06NOV25_Current.csv",
+        NA_real_,
+        .x
+      )
     )
   )
 
 #Now lets take another look
-dev.off()
 plot_tcm_qc(tcm_clean)
 dev.off()
 
@@ -450,7 +436,6 @@ sd_flagged <- tcm_clean %>%
 sd_trimmed <- sd_flagged %>% filter(qc_sd_flag == "kept")
 
 #Another look
-date_range <- range(tcm_data$date, na.rm = TRUE)
 plot_tcm_qc(sd_trimmed)
 dev.off()
 
@@ -460,8 +445,10 @@ dev.off()
 
 # ---- Clean data export ----------------------------------
 
-# Remove helper QC columns before export
-tcm_clean <- sd_trimmed[, c(-1, -10, -11, -13, -14)]
+# Remove source_file column
+tcm_clean <- sd_trimmed[,c(-6,-9,-13)]
+
+#Reorder columns
 
 # Create CSV for 2023
 write.csv(
