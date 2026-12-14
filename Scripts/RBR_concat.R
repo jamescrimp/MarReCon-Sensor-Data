@@ -15,10 +15,17 @@ library(cowplot)
 library(readr)
 library(janitor)
 
-#read these data files in from the shared drive
+# #Sierra drive path
+# dir.data <- file.path(
+#   "I:\\Shared drives\\Mariculture ReCon\\Data\\Sensor Data Management\\CSVs"
+# )
+
+#James drive path
 dir.data <- file.path(
-  "I:\\Shared drives\\Mariculture ReCon\\Data\\Sensor Data Management\\CSVs"
+  "~/Library/CloudStorage/GoogleDrive-jcrimp@alaska.edu/Shared drives/Mariculture ReCon/Data/Sensor Data Management/CSVs"
 )
+
+
 
 #Data from RSK files read into R (latest version)
 RBRlist <- read_csv(file.path(dir.data, "RBR_data_02NOV26.csv"))
@@ -124,6 +131,16 @@ RBRdat1 <- RBRdat1 %>%
 #add doy column 
 RBRdat1$doy <- yday(RBRdat1$date)
 
+# Attach region identifier
+region_values <- c(
+  AOF1 = "kod",  KOB1 = "kod",  KIS1 = "kod",
+  SSF1 = "kbay", MIO1 = "kbay", BCF1 = "kbay",
+  ROK1 = "pws",  SBO1 = "pws",  SBR1 = "pws"
+)
+
+RBRdat1 <- RBRdat1 %>%
+  mutate(region = region_values[site])
+
 #Make headers the same as EXO and Hobo data
 RBRdat1 <- RBRdat1 %>% rename(
   TIME_UTC = time, 
@@ -144,7 +161,7 @@ RBRdat <- RBRdat1 %>% select(-c(CT, SA, RHO, SIGT, DOY))
 #RBRdat has values from RBR
 
 # #Export this CSV that has all RBR data recorded by farmers up to date 
-write.csv(RBRdat, file.path("I:\\Shared drives\\Mariculture ReCon\\Data\\Sensor Data Management\\CSVs\\RBR_data_all_02NOV26.csv"), row.names = FALSE)
+write.csv(RBRdat, file.path(dir.data, "RBR_data_all_02NOV26.csv"), row.names = FALSE)
 
 #Break into years for export 
 #2024 and 2025 data 
@@ -158,10 +175,10 @@ RBRdata2026 <- RBRdat %>%
   dplyr::filter(YEAR == "2026")
 
 #Export 2025 data
-write.csv(RBRdata2024, file.path("I:\\Shared drives\\Mariculture ReCon\\Data\\Sensor Data Management\\CSVs\\RBR_data_2024.csv"), row.names = FALSE)
+write.csv(RBRdata2024, file.path(dir.data, "RBR_data_2024.csv"), row.names = FALSE)
 
 #Export 2025 data
-write.csv(RBRdata2025, file.path("I:\\Shared drives\\Mariculture ReCon\\Data\\Sensor Data Management\\CSVs\\RBR_data_2025.csv"), row.names = FALSE)
+write.csv(RBRdata2025, file.path(dir.data, "RBR_data_2025.csv"), row.names = FALSE)
 
 #Export 2026 data
-write.csv(RBRdata2026, file.path("I:\\Shared drives\\Mariculture ReCon\\Data\\Sensor Data Management\\CSVs\\RBR_data_2026.csv"), row.names = FALSE)
+write.csv(RBRdata2026, file.path(dir.data, "RBR_data_2026.csv"), row.names = FALSE)

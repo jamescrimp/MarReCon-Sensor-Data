@@ -27,8 +27,7 @@ library(cowplot)
 library(patchwork)
 
 # ---- Set working directories --------------------------------
-# James drive path
-dir <- file.path("~/Library/CloudStorage/GoogleDrive-jcrimp@alaska.edu/Shared drives/Mariculture ReCon/Data/Sensor Data Management")
+v
 
 # Sierra drive path 
 # dir.data <- file.path("H:/Shared drives/Mariculture ReCon/Data Management/Raw data from sensors/EXO_INSITU")
